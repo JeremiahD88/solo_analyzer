@@ -1,5 +1,5 @@
-const C = 'sa-v1';
-const FILES = ['./', './index.html', './pdf.min.js', './pdf.worker.min.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const C = 'sa-v2';
+const FILES = ['./', './index.html', './pdf.min.js', './pdf.worker.min.js', './pdf-lib.min.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && k !== 'sa-share').map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

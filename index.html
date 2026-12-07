@@ -151,6 +151,8 @@ main{max-width:1240px;margin:0 auto;padding:0 max(3vw,12px) 64px}
 .pk{font-style:italic}
 .busy{position:fixed;inset:auto 0 0 0;z-index:40;background:var(--ink);color:var(--bg);padding:12px 16px;font-weight:600;display:flex;gap:12px;align-items:center}
 .busy progress{flex:1;max-width:260px}
+.pdfbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;margin-bottom:12px;font-weight:600}
+.pdfbar .acts{padding:0}
 .err{background:light-dark(#fdecea,#3a1715);color:light-dark(#7f1d1d,#ffb4ab);border:1px solid light-dark(#f5c2c0,#6b2522);border-radius:12px;padding:14px 16px;margin:16px 0}
 </style>
   <div id="pSolo" role="tabpanel">
@@ -158,7 +160,12 @@ main{max-width:1240px;margin:0 auto;padding:0 max(3vw,12px) 64px}
       <label class="tog"><input type="checkbox" id="optNot" checked> Notation</label>
       <label class="tog"><input type="checkbox" id="optHints" checked> Hints</label>
       <span class="seg" role="group" aria-label="Size"><button data-z="0">S</button><button data-z="1">M</button><button data-z="2">L</button></span>
+      <button class="btn" id="pdfBtn" hidden>Save as PDF</button>
       <span class="legend"><span><b class="l-ct">R 3 5 ♭7</b> chord tone</span><span><b class="l-ten">9 11 13</b> tension</span><span><b class="l-alt">♭9 ♯9 ♭13</b> altered</span></span>
+    </div>
+    <div class="pdfbar" id="pdfBar" hidden role="status">
+      <span id="pdfInfo"></span>
+      <span class="acts"><button class="btn primary" id="pdfSave">Download</button><button class="btn" id="pdfShare" hidden>Share…</button><button class="btn" id="pdfClose" aria-label="Close">✕</button></span>
     </div>
     <div class="rows" id="rows"></div>
   </div>
@@ -249,6 +256,7 @@ code{overflow-wrap:anywhere;font-size:12.5px}
 </div>
 <div class="busy" id="busy" hidden><span id="busyT">Reading…</span><progress id="busyP" max="1" value="0"></progress></div>
 <script type="module">
+const LOAD_PDFLIB = () => window.PDFLib ? Promise.resolve(window.PDFLib) : new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'pdf-lib.min.js'; s.onload = () => res(window.PDFLib); s.onerror = () => rej(new Error('the PDF writer did not load')); document.head.appendChild(s); });
 async function LOAD_PDFJS(){ const L = await import('./pdf.min.js'); L.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.js', document.baseURI).href; return L; }
 // ---------- music theory basics ----------
 const OPEN = {1:64,2:59,3:55,4:50,5:45,6:40};   // standard tuning, written pitch
@@ -404,7 +412,7 @@ async function readPage(pdfjsLib, page){
     items.push({text: it.str.trim(), font, size, x0: t[4] - vx0 + lead*cw, x1: t[4] - vx0 + it.width - trail*cw,
       base, top: base - size*0.75, bottom: base + size*0.22, cy: base - size*0.36});
   }
-  return {W, H, boxes, items};
+  return {W, H, vx0, vy1, boxes, items};
 }
 
 function groupLines(ys, gap){
@@ -432,7 +440,7 @@ async function extractPdf(pdfjsLib, doc, onProgress){
   for (let p = 1; p <= doc.numPages; p++){
     const page = await doc.getPage(p);
     const pg = await readPage(pdfjsLib, page);
-    pages.push({W: pg.W, H: pg.H});
+    pages.push({W: pg.W, H: pg.H, vx0: pg.vx0, vy1: pg.vy1});
     onProgress && onProgress(p, doc.numPages);
     const {hl, tabs, staves, vl} = analysePageGeometry(pg);
     const bravura = it => /bravura|petaluma|leland|maestro|sonata|opus|emmentaler|gonville/i.test(it.font) || /[-]/.test(it.text);
@@ -1042,6 +1050,223 @@ function irealUrl(meta, form){
   return 'irealbook://' + [f(meta.title), f(meta.composer || 'Unknown'), f(meta.style || 'Gypsy Jazz'), f(meta.key), 'n', encodeURIComponent(prog)].join('=');
 }
 
+function chartRows(form){
+  const rows = []; let row = null;
+  const nr = ltr => { row = {ltr, cells: []}; rows.push(row); };
+  form.sections.forEach((sec, si) => {
+    const last = si === form.sections.length - 1;
+    nr(sec.letter);
+    const items = sec.bars.map((b, i) => ({b, si, part: 'bars', i})).concat((sec.end1 || []).map((b, i) => ({b, si, part: 'end1', i})));
+    items.forEach((it, k) => { if (row.cells.length === 4) nr(''); it.cls = []; row.cells.push(it); });
+    items[0].cls.push(sec.repeat || sec.end1 ? 'rs' : 'dbl');
+    const lastIt = items[items.length - 1];
+    if (sec.repeat || sec.end1) lastIt.cls.push('re'); else if (last) lastIt.cls.push('fin');
+    if (sec.end1) items.find(it => it.part === 'end1').end = '1.';
+    if (sec.end2){
+      const col = sec.bars.length % 4;
+      nr('');
+      for (let k = 0; k < col; k++) row.cells.push({empty: true});
+      sec.end2.forEach((b, i) => { if (row.cells.length === 4) nr(''); row.cells.push({b, si, part: 'end2', i, cls: [], end: i === 0 ? '2.' : ''}); });
+      if (last) row.cells[row.cells.length - 1].cls.push('fin');
+    }
+  });
+  return rows;
+}
+
+// ---------- printable analysis PDF (vector, built with pdf-lib) ----------
+// Helvetica can't encode ♭ ♯ → ♮, so those are drawn as small vector strokes (em units, SVG y-down, baseline 0).
+const PX_GLYPHS = {
+  '♭': {w: 0.5, s: [['M0.12 -0.8 L0.12 0 C0.33 -0.08 0.45 -0.2 0.43 -0.31 C0.41 -0.43 0.23 -0.4 0.12 -0.28', 0.085]]},
+  '♯': {w: 0.58, s: [['M0.21 -0.78 L0.21 0.08 M0.39 -0.82 L0.39 0.04', 0.05], ['M0.08 -0.43 L0.52 -0.52 M0.08 -0.19 L0.52 -0.28', 0.085]]},
+  '→': {w: 0.98, s: [['M0.08 -0.3 L0.86 -0.3 M0.64 -0.48 L0.88 -0.3 L0.64 -0.12', 0.075]]},
+  '♮': {w: 0.5, s: [['M0.13 -0.8 L0.13 -0.08 L0.38 -0.16 M0.13 -0.42 L0.38 -0.5 L0.38 0.2', 0.07]]},
+};
+function pdfRich(PDFLib, F){
+  const okC = new Map(), SUB = {'≈': '~', '−': '-', '“': '"', '”': '"', '‘': "'", '’': "'"};
+  const ok = (f, ch) => { const k = f.name + '|' + ch; if (!okC.has(k)) { let v = true; try { f.widthOfTextAtSize(ch, 10); } catch (e) { v = false; } okC.set(k, v); } return okC.get(k); };
+  const runs = (txt, f) => { const out = []; let cur = '';
+    for (const ch of String(txt)) {
+      if (PX_GLYPHS[ch]) { if (cur) out.push(cur); cur = ''; out.push({g: ch}); }
+      else cur += ok(f, ch) ? ch : (SUB[ch] && ok(f, SUB[ch]) ? SUB[ch] : '?');
+    }
+    if (cur) out.push(cur); return out; };
+  const width = (txt, f, size) => runs(txt, f).reduce((w, r) => w + (typeof r === 'string' ? f.widthOfTextAtSize(r, size) : PX_GLYPHS[r.g].w * size), 0);
+  const heavy = f => f === F.b || f === F.bi;
+  const draw = (page, txt, x, y, f, size, color) => {
+    for (const r of runs(txt, f)) {
+      if (typeof r === 'string') { page.drawText(r, {x, y, size, font: f, color}); x += f.widthOfTextAtSize(r, size); }
+      else { const G = PX_GLYPHS[r.g];
+        for (const [d, lw] of G.s) page.drawSvgPath(d, {x, y, scale: size, borderColor: color, borderWidth: lw * (heavy(f) ? 1.35 : 1), borderLineCap: PDFLib.LineCapStyle.Round});
+        x += G.w * size; }
+    }
+    return x;
+  };
+  const wrap = (txt, f, size, maxW) => { const lines = []; let line = '';
+    for (const w of String(txt).split(/\s+/)) { const t = line ? line + ' ' + w : w; if (!line || width(t, f, size) <= maxW) line = t; else { lines.push(line); line = w; } }
+    if (line) lines.push(line); return lines; };
+  return {width, draw, wrap};
+}
+
+async function makeAnalysisPdf(PDFLib, S, onStep){
+  const {PDFDocument, StandardFonts, rgb, pushGraphicsState, popGraphicsState, rectangle, clip, endPath} = PDFLib;
+  const bytes = S.rec.bytes instanceof Uint8Array ? S.rec.bytes.slice(0) : new Uint8Array(S.rec.bytes);
+  const src = await PDFDocument.load(bytes, {ignoreEncryption: true, updateMetadata: false});
+  const out = await PDFDocument.create();
+  const meta = S.rec.meta;
+  out.setTitle(`${meta.title} – solo analysis`); out.setCreator('Solo Analyzer'); out.setProducer('Solo Analyzer');
+  const F = {r: await out.embedFont(StandardFonts.Helvetica), b: await out.embedFont(StandardFonts.HelveticaBold),
+             i: await out.embedFont(StandardFonts.HelveticaOblique), bi: await out.embedFont(StandardFonts.HelveticaBoldOblique)};
+  const T = pdfRich(PDFLib, F);
+  const C = {ct: rgb(0.122, 0.306, 0.612), ten: rgb(0.18, 0.545, 0.227), alt: rgb(0.776, 0.157, 0.157), ink: rgb(0.08, 0.09, 0.11),
+             mute: rgb(0.38, 0.4, 0.43), line: rgb(0.8, 0.8, 0.78), box: rgb(1, 0.957, 0.863), boxb: rgb(0.906, 0.788, 0.541), boxt: rgb(0.353, 0.231, 0)};
+  const srcPages = src.getPages();
+  const emb = await out.embedPages(srcPages);
+  const PW = S.raw.pages[0].W, PH = S.raw.pages[0].H;
+  const MT = 28, MB = 40, GAP = 14;
+  const pages = [];
+  let page = null, Y = 0;
+  const newPage = () => { page = out.addPage([PW, PH]); pages.push(page); Y = MT; };
+  const yy = td => PH - td;                         // top-down → PDF y
+  const mIdx = {}; S.model.measures.forEach((M, i) => mIdx[M.sys + ':' + M.k] = i);
+  newPage();
+  // ---- the solo, system by system ----
+  for (const sys of S.raw.systems){
+    onStep && onStep(sys.id + 1, S.raw.systems.length);
+    const sp = S.raw.pages[sys.page - 1];
+    const ref = sys.staffTop ?? sys.tabTop;
+    let top = Math.min(sys.labelTop - 6, ref - 24);
+    top = Math.max(top, sys.prevBot + 14, ref - 95);
+    if (sys.page === 1 && sys.idx === 0) top = Math.min(top, 18);
+    const bot = sys.tabBot + 6;
+    const notes = S.model.notes.filter(n => n.sys === sys.id);
+    const st = {}; let maxSt = 1;
+    for (const n of notes.slice().sort((a, b) => b.midi - a.midi)) { const k = Math.round(n.x / 3); st[k] = (st[k] || 0) + 1; n._pst = st[k] - 1; maxSt = Math.max(maxSt, st[k]); }
+    const DEG = 15 + 9 * (maxSt - 1);
+    // hint boxes
+    const fs = 6.5, lh = 7.8, pad = 3, MAXL = 8;
+    const boxes = sys.measures.map((m, k) => {
+      const mi = mIdx[sys.id + ':' + k], M = S.model.measures[mi], hs = (S.hx.hints[mi] || []);
+      if (!hs.length) return null;
+      const w = m.x1 - m.x0 - 3, maxW = w - 2 * pad;
+      const lines = [{t: `${M.n} · ${[...new Set(M.chords.map(c => c.sym))].join(' / ')}`, f: F.b}];
+      for (const h of hs) T.wrap('• ' + h.text, F.r, fs, maxW).forEach((t, j) => lines.push({t: j ? '   ' + t : t, f: h.kind === 'pk' ? F.i : F.r}));
+      if (lines.length > MAXL) { lines.length = MAXL; lines[MAXL - 1].t = lines[MAXL - 1].t.replace(/\s*\S*$/, ' …'); }
+      return {x: m.x0 + 1.5, w, lines};
+    });
+    const nl = Math.max(0, ...boxes.filter(Boolean).map(b => b.lines.length));
+    const hintH = nl ? nl * lh + 2 * pad + 1 : 0;
+    const blockH = (bot - top) + DEG + hintH + GAP;
+    if (Y + blockH > PH - MB && Y > MT + 1) newPage();
+    // the original system, clipped
+    const mb = srcPages[sys.page - 1].getMediaBox();
+    page.pushOperators(pushGraphicsState(), rectangle(0, yy(Y + bot - top), PW, bot - top), clip(), endPath());
+    page.drawPage(emb[sys.page - 1], {x: mb.x - sp.vx0, y: PH - Y - sp.vy1 + top + mb.y});
+    page.pushOperators(popGraphicsState());
+    // degrees under the tab
+    const base = Y + (sys.tabBot - top) + 13;
+    for (const n of notes){
+      const f = n.grace ? F.bi : F.b, size = n.grace ? 6.6 : 8.4;
+      const w = T.width(n.deg, f, size);
+      T.draw(page, n.deg, n.x - w / 2, yy(base + n._pst * 9), f, size, C[n.cls]);
+    }
+    // hints
+    const by = Y + (bot - top) + DEG;
+    for (const b of boxes){
+      if (!b) continue;
+      page.drawRectangle({x: b.x, y: yy(by + hintH), width: b.w, height: hintH, color: C.box, borderColor: C.boxb, borderWidth: 0.6});
+      b.lines.forEach((l, j) => T.draw(page, l.t, b.x + pad, yy(by + pad + (j + 1) * lh - 1.6), l.f, l.f === F.b ? 6.8 : fs, C.boxt));
+    }
+    Y += blockH;
+  }
+  // ---- summary ----
+  const sum = S.sum, model = S.model, form = S.form;
+  const L = 56, R = PW - 56, TW = R - L;
+  const need = h => { if (Y + h > PH - MB) newPage(); };
+  const para = (txt, f, size, color, gap = 3, indent = 0) => {
+    for (const line of T.wrap(txt, f, size, TW - indent)) { need(size * 1.35); T.draw(page, line, L + indent, yy(Y + size), f, size, color); Y += size * 1.35; }
+    Y += gap; };
+  const head = txt => { need(40); Y += 10; T.draw(page, txt, L, yy(Y + 13), F.b, 13, C.ink); Y += 20; };
+  newPage();
+  T.draw(page, `${meta.title} — summary`, L, yy(Y + 22), F.b, 22, C.ink); Y += 34;
+  para([`Key of ${model.key.name}`, form.name + (form.choruses > 1 ? ` × ${form.choruses} choruses` : ''), form.offset ? `${form.offset}-bar pickup` : '',
+        `${sum.count} notes${sum.grace ? ` + ${sum.grace} grace notes` : ''}`, `range ${sum.lo}–${sum.hi}, mostly frets ${sum.fretLo}–${sum.fretHi}`].filter(Boolean).join('  ·  '), F.r, 10.5, C.mute, 8);
+  // chord tone / tension / altered bar
+  const bw = TW, bh = 16; let x = L;
+  for (const [k, v, lbl] of [['ct', sum.ct, 'chord tones'], ['ten', sum.ten, 'tensions'], ['alt', sum.alt, 'altered']]){
+    const w = bw * v / 100; if (w <= 0) continue;
+    page.drawRectangle({x, y: yy(Y + bh), width: w, height: bh, color: C[k]});
+    const t = `${v}% ${w > 110 ? lbl : ''}`.trim();
+    if (T.width(t, F.b, 8.5) < w - 6) T.draw(page, t, x + 5, yy(Y + 11.3), F.b, 8.5, rgb(1, 1, 1));
+    x += w;
+  }
+  Y += bh + 8;
+  para('Blue = chord tones, green = tensions (9, 11, 13 and the 6), red = altered or outside notes.', F.r, 8.5, C.mute, 4);
+  head('Form');
+  para(form.sections.map(s => s.letter + (s.repeat ? ' (×2)' : s.end1 ? ' (×2 with 1st/2nd endings)' : '')).join('  ·  ') + `  —  ${form.L} bars per chorus.`, F.r, 10, C.ink);
+  head('Favourite degrees');
+  for (const f of sum.famTop) para(`Over ${f.fam} chords (${f.total} notes): ` + f.top.map(t => `${t.d} ${t.pct}%`).join(',  '), F.r, 10, C.ink, 2);
+  head('Devices the soloist uses');
+  for (const d of sum.devs.slice(0, 14)) para(`${d.label}  ×${d.count}  —  bars ${d.bars.slice(0, 16).join(', ')}${d.bars.length > 16 ? '…' : ''}`, F.r, 10, C.ink, 2);
+  head('Practice ideas for this tune');
+  sum.ideas.forEach((t, i) => para(`${i + 1}.  ${t}`, F.r, 10, C.ink, 3));
+  // ---- chord chart ----
+  const rows = chartRows(S.chart);
+  const rowH = 30, rowGap = 20, cL = L + 26, cW = (R - cL) / 4;
+  const chartH = 60 + rows.length * (rowH + rowGap);
+  if (Y + chartH > PH - MB) newPage(); else Y += 24;
+  const tt = meta.title, tw = T.width(tt, F.bi, 20);
+  T.draw(page, tt, (PW - tw) / 2, yy(Y + 20), F.bi, 20, C.ink); Y += 30;
+  T.draw(page, `${meta.style} · Key of ${meta.key}`, L, yy(Y + 9), F.i, 9, C.mute);
+  if (meta.composer) { const cw = T.width(meta.composer, F.i, 9); T.draw(page, meta.composer, R - cw, yy(Y + 9), F.i, 9, C.mute); }
+  Y += 26;
+  const vline = (x, t, b, w) => page.drawLine({start: {x, y: yy(t)}, end: {x, y: yy(b)}, thickness: w, color: C.ink});
+  const dots = (x, t) => { page.drawCircle({x, y: yy(t + rowH / 2 - 4), size: 1.5, color: C.ink}); page.drawCircle({x, y: yy(t + rowH / 2 + 4), size: 1.5, color: C.ink}); };
+  for (const r of rows){
+    need(rowH + rowGap);
+    const t = Y, b = Y + rowH;
+    if (r.ltr){ page.drawRectangle({x: L, y: yy(t + 19), width: 18, height: 18, borderColor: C.ink, borderWidth: 1.4});
+      const lw = T.width(r.ltr, F.b, 12); T.draw(page, r.ltr, L + 9 - lw / 2, yy(t + 14.5), F.b, 12, C.ink); }
+    r.cells.forEach((c, i) => {
+      if (c.empty) return;
+      const x0 = cL + i * cW, x1 = x0 + cW;
+      if (c.cls.includes('rs')) { vline(x0, t, b, 2.4); vline(x0 + 4, t, b, 0.8); dots(x0 + 8, t); }
+      else if (c.cls.includes('dbl')) { vline(x0, t, b, 0.8); vline(x0 + 3, t, b, 0.8); }
+      else vline(x0, t, b, 0.8);
+      const lastInRow = i === r.cells.length - 1 || r.cells[i + 1].empty;
+      if (c.cls.includes('re')) { vline(x1, t, b, 2.4); vline(x1 - 4, t, b, 0.8); dots(x1 - 8, t); }
+      else if (c.cls.includes('fin')) { vline(x1, t, b, 2.8); vline(x1 - 4.5, t, b, 0.8); }
+      else if (lastInRow) vline(x1, t, b, 0.8);
+      if (c.end){
+        let span = 1; while (r.cells[i + span] && r.cells[i + span].part === c.part) span++;
+        page.drawLine({start: {x: x0 + 1, y: yy(t - 4)}, end: {x: x0 + span * cW - 6, y: yy(t - 4)}, thickness: 0.8, color: C.ink});
+        page.drawLine({start: {x: x0 + 1, y: yy(t - 4)}, end: {x: x0 + 1, y: yy(t + 4)}, thickness: 0.8, color: C.ink});
+        T.draw(page, c.end, x0 + 4, yy(t - 6), F.b, 8, C.ink);
+      }
+      const chs = c.b.chords;
+      if (!chs.length) { T.draw(page, '%', x0 + cW / 2 - 5, yy(t + 20), F.b, 14, C.mute); return; }
+      let size = chs.length > 1 ? 13.5 : 15.5;
+      const room = cW - (c.cls.includes('rs') ? 16 : 10) - 6;
+      const total = chs.reduce((a, ch) => a + T.width(ch.sym, F.bi, size), 0) + (chs.length - 1) * 8;
+      if (total > room) size *= room / total;
+      let cx = x0 + (c.cls.includes('rs') ? 14 : 8);
+      if (chs.length === 1) T.draw(page, chs[0].sym, cx, yy(t + 20), F.bi, size, C.ink);
+      else { const slot = (x1 - cx - 4) / chs.length; let end = 0;
+        chs.forEach((ch, k) => { end = T.draw(page, ch.sym, Math.max(cx + k * slot, k ? end + 8 : cx), yy(t + 20), F.bi, size, C.ink); }); }
+    });
+    Y += rowH + rowGap;
+  }
+  // ---- footer with the legend on every page ----
+  pages.forEach((p, i) => {
+    let x = L; const y = 20, s = 8;
+    x = T.draw(p, 'R 3 5 ♭7', x, y, F.b, s, C.ct); x = T.draw(p, ' chord tone    ', x, y, F.r, s, C.mute);
+    x = T.draw(p, '9 11 13', x, y, F.b, s, C.ten); x = T.draw(p, ' tension    ', x, y, F.r, s, C.mute);
+    x = T.draw(p, '♭9 ♯9 ♭13', x, y, F.b, s, C.alt); T.draw(p, ' altered / outside', x, y, F.r, s, C.mute);
+    const r = `${meta.title} · Solo Analyzer · ${i + 1}/${pages.length}`;
+    T.draw(p, r, R - T.width(r, F.r, s), y, F.r, s, C.mute);
+  });
+  return out.save();
+}
+
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1155,7 +1380,7 @@ function showWork(){
   $('wTitle').textContent = rec.meta.title;
   const facts = [`Key of ${model.key.name}`, form.name, form.choruses > 1 ? `${form.choruses} choruses` : '', form.offset ? `${form.offset}-bar pickup` : '', `${model.measures.length} bars`, `${sum.count} notes`];
   $('wFacts').innerHTML = facts.filter(Boolean).map(f => `<span class="chip">${esc(f)}</span>`).join('');
-  selectTab('pSolo');
+  selectTab('pSolo'); $('pdfBar').hidden = true; pdfOut = null;
   window.scrollTo(0, 0);
   requestAnimationFrame(() => { buildRows(); renderSummary(); renderChartPanel(); });
 }
@@ -1323,28 +1548,6 @@ function renderSummary(){
 $('sum').addEventListener('click', e => { const b = e.target.closest('button[data-bar]'); if (b) jumpToBar(b.dataset.bar); });
 
 // ---------- iReal Pro chart ----------
-function chartRows(form){
-  const rows = []; let row = null;
-  const nr = ltr => { row = {ltr, cells: []}; rows.push(row); };
-  form.sections.forEach((sec, si) => {
-    const last = si === form.sections.length - 1;
-    nr(sec.letter);
-    const items = sec.bars.map((b, i) => ({b, si, part: 'bars', i})).concat((sec.end1 || []).map((b, i) => ({b, si, part: 'end1', i})));
-    items.forEach((it, k) => { if (row.cells.length === 4) nr(''); it.cls = []; row.cells.push(it); });
-    items[0].cls.push(sec.repeat || sec.end1 ? 'rs' : 'dbl');
-    const lastIt = items[items.length - 1];
-    if (sec.repeat || sec.end1) lastIt.cls.push('re'); else if (last) lastIt.cls.push('fin');
-    if (sec.end1) items.find(it => it.part === 'end1').end = '1.';
-    if (sec.end2){
-      const col = sec.bars.length % 4;
-      nr('');
-      for (let k = 0; k < col; k++) row.cells.push({empty: true});
-      sec.end2.forEach((b, i) => { if (row.cells.length === 4) nr(''); row.cells.push({b, si, part: 'end2', i, cls: [], end: i === 0 ? '2.' : ''}); });
-      if (last) row.cells[row.cells.length - 1].cls.push('fin');
-    }
-  });
-  return rows;
-}
 function renderChart(){
   const {rec, chart} = S;
   const rows = chartRows(chart);
@@ -1415,6 +1618,50 @@ $('irDl').addEventListener('click', () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
   a.download = t.replace(/[^\w\- ]+/g, '').trim() + ' - iReal Pro.html'; document.body.appendChild(a); a.click(); a.remove();
 });
+
+// ---------- printable PDF ----------
+let pdfOut = null, dlNS = null;
+const canShareFiles = () => { try { return !FRAMED && !!navigator.canShare && navigator.canShare({files: [new File(['x'], 'x.pdf', {type: 'application/pdf'})]}); } catch (e) { return false; } };
+const pdfAvailable = () => !FRAMED || !!dlNS;
+function updatePdfBtn(){ $('pdfBtn').hidden = !pdfAvailable(); }
+if (FRAMED && window.claude && typeof window.claude.use === 'function') {
+  window.claude.use('downloads').then(ns => { dlNS = ns; updatePdfBtn(); }).catch(() => {});
+}
+updatePdfBtn();
+$('pdfBtn').addEventListener('click', async () => {
+  if (!S) return;
+  const b = $('pdfBtn'); b.disabled = true; clearMsg();
+  try {
+    busy('Loading the PDF writer…', 0);
+    const PL = await LOAD_PDFLIB();
+    const bytes = await makeAnalysisPdf(PL, S, (i, n) => busy(`Building the PDF — line ${i} of ${n}…`, i / n));
+    busy(null);
+    const name = (S.rec.meta.title || 'Solo').replace(/[\\/:*?"<>|]+/g, '').trim() + ' - analysis.pdf';
+    pdfOut = {bytes, name};
+    $('pdfInfo').textContent = `${name} · ${Math.max(1, Math.round(bytes.length / 1024))} KB`;
+    $('pdfShare').hidden = !canShareFiles();
+    $('pdfBar').hidden = false;
+  } catch (e) { busy(null); console.error(e); showError('Could not build the PDF: ' + (e && e.message || e)); }
+  b.disabled = false;
+});
+$('pdfSave').addEventListener('click', async () => {
+  if (!pdfOut) return;
+  if (FRAMED) {
+    try { await dlNS.save({filename: pdfOut.name, data: new Blob([pdfOut.bytes], {type: 'application/pdf'})}); }
+    catch (e) { if (e && e.code === 'host_unavailable') showError('This app cannot save files. Open the page in a browser to download the PDF.');
+      else if (e && e.code !== 'declined') showError('The download did not go through. Try again in a moment.'); }
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([pdfOut.bytes], {type: 'application/pdf'}));
+  a.download = pdfOut.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+});
+$('pdfShare').addEventListener('click', async () => {
+  if (!pdfOut) return;
+  try { await navigator.share({files: [new File([pdfOut.bytes], pdfOut.name, {type: 'application/pdf'})], title: pdfOut.name}); }
+  catch (e) { if (e && e.name !== 'AbortError') showError('Sharing did not work here — use Download instead.'); }
+});
+$('pdfClose').addEventListener('click', () => { $('pdfBar').hidden = true; });
 
 // ---------- file input, drop, share ----------
 $('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); });
