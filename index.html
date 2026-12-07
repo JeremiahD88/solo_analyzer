@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Solo Analyzer</title>
+<meta name="theme-color" content="#1f4e9c">
+<meta name="description" content="Scale degrees under every tab note, bar-by-bar hints, the form and an iReal Pro chart for gypsy jazz solo transcriptions.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* VOICE: a practice notebook on the music stand: calm, exact, readable at arm's length.
+   IDEA: the transcription itself, marked up in pencil — blue chord tones, green tensions, red outside notes.
+   PICTURE: the solo's own tab, cropped bar by bar, with the degrees written underneath.
+   COLOUR and TYPE: white paper, ink, the three degree colours; pencil-cream notes. System sans, bold italic chord symbols.
+   LAYOUT: one column on the phone; the sheet first, then hints under each line; tabs for summary and chart. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#111315);--paper:light-dark(#ffffff,#1a1d21);--ink:light-dark(#15171b,#e8e9eb);--mute:light-dark(#5c6068,#a3a8b0);--line:light-dark(#dcdad3,#30343a);--ct:light-dark(#1f4e9c,#8fb0ff);--ten:light-dark(#2e8b3a,#7fd08a);--alt:light-dark(#c62828,#ff8a80);--note:light-dark(#fff4dc,#2a2417);--noteb:light-dark(#e7c98a,#6b5426);--notet:light-dark(#5a3b00,#f1d9a8);--acc:light-dark(#1f4e9c,#8fb0ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--paper);cursor:pointer;font-weight:600;text-decoration:none;color:var(--ink);white-space:nowrap}
+.btn.primary{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#0c1530)}
+.btn:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 55%,transparent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:8px max(3vw,12px);background:var(--paper);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;border:0;background:none;padding:6px 4px;cursor:pointer;font-weight:800;font-size:17px;min-height:44px}
+.brand svg{flex:none}
+.top .doc{flex:1;font-weight:600;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+@media(max-width:600px){.top .doc{visibility:hidden}.brand span{font-size:16px}}
+</style>
+<header class="top">
+  <button class="brand" id="homeBtn" aria-label="Your solos">
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="1" y="1" width="26" height="26" rx="7" fill="#1f4e9c"/><g stroke="#fff" stroke-width="1.2" opacity=".55"><path d="M5 9h18M5 13h18M5 17h18M5 21h18"/></g><text x="9" y="15.5" font-size="8" font-weight="800" fill="#fff" font-family="system-ui">3</text><text x="15" y="19.5" font-size="8" font-weight="800" fill="#9be3a5" font-family="system-ui">9</text></svg>
+    <span>Solo Analyzer</span>
+  </button>
+  <span class="doc" id="docTitle"></span>
+  <label class="btn primary" for="file" id="openLbl">Open PDF</label>
+  <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:0 max(3vw,12px) 64px}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center;padding:clamp(24px,5vw,56px) 0 28px}
+.hero h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.02em}
+.hero p{color:var(--mute);max-width:60ch;margin:14px 0 22px;font-size:17px}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:18px;background:var(--paper);transition:border-color .2s}
+.drop.over{border-color:var(--acc)}
+.demo{width:100%;height:auto;display:block}
+.lib h2{font-size:20px;margin:8px 0 12px}
+.lib ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.item{display:flex;align-items:center;gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 14px}
+.item .open{flex:1;text-align:left;background:none;border:0;padding:8px 0;cursor:pointer;min-height:44px}
+.item b{display:block;font-size:17px}
+.item small{color:var(--mute)}
+.empty{color:var(--mute);background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:720px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<main>
+<section id="home">
+  <div class="hero">
+    <div>
+      <h1>See the degrees behind every note of a solo</h1>
+      <p>Open a Soundslice transcription (PDF with tab and chord symbols). You get the scale degree under each tab note, hints for every bar, a summary of the soloist's devices, and the tune's form as an iReal Pro chart. Everything runs on this device — nothing is uploaded.</p>
+      <div class="drop" id="drop">
+        <label class="btn primary" for="file" style="width:100%;min-height:52px;font-size:17px">Choose a PDF</label>
+        <p class="note" style="margin:10px 0 0">…or drop it here. Works with Soundslice “Print / PDF” exports that include tab.</p>
+      </div>
+    </div>
+    <svg class="demo" viewBox="0 0 420 210" role="img" aria-label="Example: a bar of tab with degrees written underneath in blue, green and red">
+      <rect x="0" y="0" width="420" height="210" rx="16" fill="var(--paper)" stroke="var(--line)"/>
+      <text x="30" y="40" font-size="20" font-weight="700" font-style="italic" fill="var(--ink)">D7</text>
+      <text x="236" y="40" font-size="20" font-weight="700" font-style="italic" fill="var(--ink)">G7</text>
+      <g stroke="var(--mute)" stroke-width="1" opacity=".7"><path d="M20 60h380M20 75h380M20 90h380M20 105h380M20 120h380M20 135h380"/><path d="M20 60v75M226 60v75M400 60v75"/></g>
+      <g font-size="15" font-weight="800" text-anchor="middle" fill="var(--ink)">
+        <rect x="46.0" y="66" width="16" height="18" fill="var(--paper)"/><text x="54" y="80">5</text>
+        <rect x="84.0" y="51" width="16" height="18" fill="var(--paper)"/><text x="92" y="65">8</text>
+        <rect x="120.0" y="81" width="20" height="18" fill="var(--paper)"/><text x="130" y="95">11</text>
+        <rect x="162.0" y="51" width="16" height="18" fill="var(--paper)"/><text x="170" y="65">7</text>
+        <rect x="194.0" y="51" width="20" height="18" fill="var(--paper)"/><text x="204" y="65">11</text>
+        <rect x="252.0" y="66" width="16" height="18" fill="var(--paper)"/><text x="260" y="80">8</text>
+        <rect x="290.0" y="81" width="20" height="18" fill="var(--paper)"/><text x="300" y="95">10</text>
+        <rect x="330.0" y="51" width="16" height="18" fill="var(--paper)"/><text x="338" y="65">5</text>
+      </g>
+      <g font-size="15" font-weight="800" text-anchor="middle">
+        <text x="54" y="160" fill="var(--ten)">9</text>
+        <text x="92" y="160" fill="var(--ct)">♭7</text>
+        <text x="130" y="160" fill="var(--ct)">3</text>
+        <text x="170" y="160" fill="var(--ten)">13</text>
+        <text x="204" y="160" fill="var(--alt)">♭9</text>
+        <text x="260" y="160" fill="var(--ct)">R</text>
+        <text x="300" y="160" fill="var(--ct)">♭7</text>
+        <text x="338" y="160" fill="var(--ten)">9</text>
+      </g>
+      <rect x="20" y="176" width="380" height="24" rx="6" fill="var(--note)" stroke="var(--noteb)"/>
+      <text x="30" y="193" font-size="12.5" fill="var(--notet)">D7: E♭ = ♭9, the 7♭9 colour leading into G7</text>
+    </svg>
+  </div>
+  <div class="lib">
+    <h2>Your solos</h2>
+    <ul id="lib"></ul>
+    <p class="empty" id="libEmpty">No solos yet. Open a PDF and it will be kept here on this device.</p>
+    <p class="note" id="libNote"></p>
+  </div>
+</section>
+
+<style>
+.dochead{display:flex;flex-wrap:wrap;align-items:end;gap:6px 18px;padding:22px 0 10px}
+.dochead h1{font-size:clamp(26px,4.4vw,40px);letter-spacing:-.015em}
+.facts{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:3px 10px;border-radius:99px;background:var(--paper);border:1px solid var(--line);white-space:nowrap}
+.tabs{position:sticky;top:61px;z-index:15;display:flex;gap:4px;background:var(--bg);padding:6px 0;border-bottom:1px solid var(--line);overflow-x:auto}
+.tabs button{border:0;background:none;padding:0 14px;min-height:44px;border-radius:10px;font-weight:700;color:var(--mute);cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 0 var(--line)}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:12px 0}
+.tog{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-weight:600;font-size:15px}
+.tog input{width:20px;height:20px;accent-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--paper)}
+.seg button{border:0;background:none;min-width:44px;min-height:40px;padding:0 10px;cursor:pointer;font-weight:700}
+.seg button[aria-pressed=true]{background:var(--acc);color:light-dark(#fff,#0c1530)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.legend b{font-weight:800}
+.l-ct{color:var(--ct)}.l-ten{color:var(--ten)}.l-alt{color:var(--alt)}
+</style>
+<section id="work" hidden>
+  <div class="dochead"><h1 id="wTitle"></h1><div class="facts" id="wFacts"></div></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" id="tSolo" aria-selected="true" data-p="pSolo">Solo</button>
+    <button role="tab" id="tSum" aria-selected="false" data-p="pSum">Summary</button>
+    <button role="tab" id="tChart" aria-selected="false" data-p="pChart">iReal Pro chart</button>
+  </nav>
+
+<style>
+.rows{display:grid;gap:14px}
+.row{background:#fff;color:#16181d;border-radius:10px;border:1px solid var(--line);overflow:hidden;scroll-margin-top:120px}
+.row canvas{display:block;width:100%;height:auto;background:#fff}
+.row.flash{outline:3px solid var(--acc)}
+.hints{background:var(--note);border-top:1px solid var(--noteb);color:var(--notet);padding:8px 12px;display:grid;gap:6px;font-size:14.5px;line-height:1.4}
+.hints div{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:baseline}
+.hints .bn{font-weight:800;font-size:12.5px;white-space:nowrap;padding:1px 7px;border:1px solid var(--noteb);border-radius:99px}
+.hints ul{margin:0;padding:0;list-style:none}
+.hints li+li{margin-top:2px}
+.pk{font-style:italic}
+.busy{position:fixed;inset:auto 0 0 0;z-index:40;background:var(--ink);color:var(--bg);padding:12px 16px;font-weight:600;display:flex;gap:12px;align-items:center}
+.busy progress{flex:1;max-width:260px}
+.err{background:light-dark(#fdecea,#3a1715);color:light-dark(#7f1d1d,#ffb4ab);border:1px solid light-dark(#f5c2c0,#6b2522);border-radius:12px;padding:14px 16px;margin:16px 0}
+</style>
+  <div id="pSolo" role="tabpanel">
+    <div class="tools">
+      <label class="tog"><input type="checkbox" id="optNot" checked> Notation</label>
+      <label class="tog"><input type="checkbox" id="optHints" checked> Hints</label>
+      <span class="seg" role="group" aria-label="Size"><button data-z="0">S</button><button data-z="1">M</button><button data-z="2">L</button></span>
+      <span class="legend"><span><b class="l-ct">R 3 5 ♭7</b> chord tone</span><span><b class="l-ten">9 11 13</b> tension</span><span><b class="l-alt">♭9 ♯9 ♭13</b> altered</span></span>
+    </div>
+    <div class="rows" id="rows"></div>
+  </div>
+
+<style>
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;padding:16px 0}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{font-size:17px;margin-bottom:10px}
+.big{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:6px 0 10px}
+.big span{display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:14px;white-space:nowrap}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;font-size:15px}
+.kv dt{color:var(--mute)}.kv dd{margin:0;font-weight:600}
+.bars{display:grid;gap:5px;margin-top:4px}
+.bar{display:grid;grid-template-columns:3.2em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px}
+.bar i{display:block;height:12px;border-radius:4px;background:var(--acc)}
+.bar .v{text-align:right;color:var(--mute);font-variant-numeric:tabular-nums}
+.fam+.fam{margin-top:14px}
+.fam h4{margin:0 0 4px;font-size:14px;color:var(--mute);font-weight:700}
+.devs{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.devs li{display:grid;gap:2px}
+.devs b{font-size:15px}
+.devs .cnt{font-variant-numeric:tabular-nums;color:var(--mute);font-weight:600}
+.blinks{display:flex;flex-wrap:wrap;gap:4px}
+.blinks button{border:1px solid var(--line);background:var(--bg);border-radius:6px;min-width:34px;min-height:30px;font-size:13px;cursor:pointer}
+.ideas{margin:0;padding-left:1.2em;display:grid;gap:8px}
+</style>
+  <div id="pSum" role="tabpanel" hidden><div class="sum" id="sum"></div></div>
+
+<style>
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;padding:16px 0 6px}
+.meta label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--mute)}
+.meta input,.meta select{min-height:44px;font-size:16px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font-weight:500}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0}
+.sheetc{background:#fffdf8;color:#16181d;border-radius:14px;border:1px solid var(--line);padding:clamp(14px,3vw,28px);margin:8px 0;box-shadow:0 1px 0 var(--line)}
+.sheetc h2{text-align:center;font-family:Georgia,"Times New Roman",serif;font-size:clamp(24px,4vw,34px);font-style:italic}
+.sheetc .sub{display:flex;justify-content:space-between;font-size:13px;color:#4a4d55;margin:6px 0 18px;font-family:Georgia,serif}
+.crow{display:grid;grid-template-columns:30px repeat(4,minmax(0,1fr));align-items:stretch;margin-bottom:22px}
+.crow .ltr{align-self:start;justify-self:start;font:800 15px/1 system-ui;border:2px solid #16181d;padding:3px 5px;margin-top:6px}
+.cb{position:relative;min-height:46px;border-left:1.5px solid #16181d;display:flex;align-items:center;gap:6px;padding:0 6px 0 10px;cursor:pointer;background:none;border-top:0;border-right:0;border-bottom:0;text-align:left;color:#16181d}
+.cb:last-child{border-right:1.5px solid #16181d}
+.cb.empty{border-left-color:transparent;cursor:default}
+.cb.empty+.cb:not(.empty){border-left:1.5px solid #16181d}
+.cb .ch{font:italic 800 clamp(15px,2.6vw,21px)/1 "Arial Narrow","Roboto Condensed",system-ui,sans-serif;white-space:nowrap}
+.cb .ch+.ch{margin-left:auto}
+.cb.two{flex-wrap:wrap;align-content:center;row-gap:2px}.cb.two .ch{font-size:clamp(13px,2.3vw,19px)}
+.cb .sl{color:#8a8d94;font:italic 700 18px/1 system-ui}
+.cb.dbl{border-left:4px double #16181d}
+.cb.rs{border-left:4px double #16181d}
+.cb.rs::before{content:"";position:absolute;left:3px;top:50%;width:4px;height:4px;margin-top:-7px;border-radius:50%;background:#16181d;box-shadow:0 10px 0 #16181d}
+.cb.re{border-right:4px double #16181d!important}
+.cb.re::after{content:"";position:absolute;right:3px;top:50%;width:4px;height:4px;margin-top:-7px;border-radius:50%;background:#16181d;box-shadow:0 10px 0 #16181d}
+.cb.fin{border-right:5px double #16181d!important}
+.cb .end{position:absolute;left:-1px;right:0;top:-14px;border-top:1.5px solid #16181d;border-left:1.5px solid #16181d;height:12px;font:700 11px/1 system-ui;padding:1px 4px}
+.cb:hover:not(.empty),.cb:focus-visible{background:#f1ede2}
+.cnote{font-size:14px;color:var(--mute);max-width:70ch}
+code{overflow-wrap:anywhere;font-size:12.5px}
+.linkbox{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:110px;overflow:auto}
+.dlg{position:fixed;inset:auto 0 0 0;z-index:50;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -8px 30px rgb(0 0 0/.18);padding:16px max(4vw,16px) 22px;display:grid;gap:10px;max-width:640px;margin:0 auto;border-radius:16px 16px 0 0}
+.dlg input{min-height:48px;font-size:18px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.dlg .acts{padding:0}
+</style>
+  <div id="pChart" role="tabpanel" hidden>
+    <div class="meta">
+      <label>Title<input id="mTitle" autocomplete="off"></label>
+      <label>Composer<input id="mComp" placeholder="Last First" autocomplete="off"></label>
+      <label>Style<select id="mStyle"></select></label>
+      <label>Key<select id="mKey"></select></label>
+    </div>
+    <div class="sheetc" id="chart"></div>
+    <p class="cnote" id="formNote"></p>
+    <div class="acts">
+      <a class="btn primary" id="irOpen" href="#">Open in iReal Pro</a>
+      <button class="btn" id="irCopy">Copy iReal link</button>
+      <button class="btn" id="irDl" hidden>Save link page (.html)</button>
+      <button class="btn" id="irReset">Reset to detected</button>
+    </div>
+    <p class="cnote">Tap a bar to change its chords. <b>Open in iReal Pro</b> works on a phone or tablet with iReal Pro installed. If nothing happens (some in-app browsers block app links), copy the link, paste it into a note or an email to yourself and tap it there.</p>
+    <details class="cnote"><summary>Show the raw link</summary><div class="linkbox"><code id="irRaw"></code></div></details>
+  </div>
+</section>
+<div id="msg"></div>
+</main>
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dlgT">
+  <b id="dlgT">Bar</b>
+  <input id="dlgIn" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="dlgH">
+  <span class="note" id="dlgH">Chords separated by spaces, e.g. <b>C</b> or <b>Em E♭dim7</b> (two chords = beats 1 and 3). Use b and # for flats and sharps.</span>
+  <div class="acts"><button class="btn primary" id="dlgOk">Save</button><button class="btn" id="dlgNo">Cancel</button></div>
+</div>
+<div class="busy" id="busy" hidden><span id="busyT">Reading…</span><progress id="busyP" max="1" value="0"></progress></div>
+<script type="module">
+async function LOAD_PDFJS(){ const L = await import('./pdf.min.js'); L.GlobalWorkerOptions.workerSrc = new URL('./pdf.worker.min.js', document.baseURI).href; return L; }
+// ---------- music theory basics ----------
+const OPEN = {1:64,2:59,3:55,4:50,5:45,6:40};   // standard tuning, written pitch
+const LET = 'CDEFGAB', NAT = [0,2,4,5,7,9,11];
+const ACCS = {'-2':'𝄫','-1':'♭','0':'','1':'♯','2':'𝄪'};
+const FLATN = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const SHARPN = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const mod12 = n => ((n % 12) + 12) % 12;
+
+function parseNoteName(n){
+  const l = LET.indexOf(n[0]); let a = 0;
+  for (const ch of n.slice(1)) a += ({'♯':1,'#':1,'♭':-1,'b':-1,'𝄪':2,'𝄫':-2})[ch] || 0;
+  return {l, a, pc: mod12(NAT[l] + a)};
+}
+function simplifyName(n){
+  const m = {'E♯':'F','B♯':'C','F♭':'E','C♭':'B'};
+  if (m[n]) return m[n];
+  if (n.includes('𝄫') || n.includes('𝄪')) { const p = parseNoteName(n).pc; return n.includes('𝄪') ? SHARPN[p] : FLATN[p]; }
+  return n;
+}
+function spell(root, deg, semis){            // note `deg` (1..7) and `semis` above root, spelled from the root
+  const {l, pc} = parseNoteName(root);
+  const L = (l + deg - 1) % 7, target = mod12(pc + semis);
+  let acc = mod12(target - NAT[L]); if (acc > 6) acc -= 12;
+  return simplifyName(LET[L] + (ACCS[acc] ?? ''));
+}
+// preferred name for a pitch class, given the key
+let KEY_PREF = 'flat';
+function pcName(pc){
+  pc = mod12(pc);
+  if (KEY_PREF === 'sharp3') return [1,3,6,8].includes(pc) ? SHARPN[pc] : FLATN[pc];
+  if (KEY_PREF === 'flat4') return FLATN[pc];
+  return pc === 6 ? 'F♯' : FLATN[pc];
+}
+function setKeyPref(keyRootPc, minor){
+  const majPc = minor ? mod12(keyRootPc + 3) : keyRootPc;      // relative major
+  if ([9,4,11,6].includes(majPc)) KEY_PREF = 'sharp3';          // A, E, B, F♯ major
+  else if ([8,1].includes(majPc)) KEY_PREF = 'flat4';           // A♭, D♭ major
+  else KEY_PREF = 'flat';
+}
+
+// ---------- chords ----------
+const LABELS = {
+  maj:  ['R','♭9','9','♯9','3','11','♯11','5','♯5','6','♭7','7'],
+  dom:  ['R','♭9','9','♯9','3','11','♯11','5','♭13','13','♭7','7'],
+  min:  ['R','♭9','9','♭3','3','11','♭5','5','♭6','6','♭7','7'],
+  dim:  ['R','♭9','9','♭3','3','11','♭5','5','♭13','♭♭7','♭7','7'],
+  hdim: ['R','♭9','9','♭3','3','11','♭5','5','♭13','13','♭7','7'],
+  aug:  ['R','♭9','9','♯9','3','11','♯11','5','♯5','13','♭7','7'],
+  sus:  ['R','♭9','9','♯9','3','4','♯11','5','♭13','13','♭7','7'],
+};
+const DEGINFO = {'R':[1,0],'♭9':[2,1],'9':[2,2],'♯9':[2,3],'♭3':[3,3],'3':[3,4],'4':[4,5],'11':[4,5],'♯11':[4,6],
+  '♭5':[5,6],'5':[5,7],'♯5':[5,8],'♭13':[6,8],'♭6':[6,8],'13':[6,9],'6':[6,9],'♭♭7':[7,9],'♭7':[7,10],'7':[7,11]};
+
+function parseChord(sym){
+  const s = sym.trim().replace(/♭/g,'b').replace(/♯/g,'#').replace(/Δ/g,'maj');
+  const m = s.match(/^([A-G])([b#]?)(.*?)(?:\/([A-G][b#]?))?$/);
+  if (!m) return null;
+  const rootName = m[1] + (m[2]==='b' ? '♭' : m[2]==='#' ? '♯' : '');
+  const q = m[3] || '';
+  let fam, sub = '';
+  if (/^(dim|°|o)/.test(q)) fam = 'dim';
+  else if (/^(m7b5|m7\(b5\)|min7b5|mi7b5|-7b5|ø|h)/.test(q)) fam = 'hdim';
+  else if (/^(maj|ma(?!j)|M|\^)/.test(q)) fam = 'maj';
+  else if (/^(m|mi|min|-)/.test(q)) {
+    fam = 'min';
+    sub = /(maj|M7|\^)/.test(q) ? 'mmaj7' : /^(min|mi|m|-)6/.test(q) ? 'm6' : /(7|9|11|13)/.test(q) ? 'm7' : 'm';
+  }
+  else if (/^(aug|\+)/.test(q) || /(#5|\+5|7\+)/.test(q)) fam = 'aug';
+  else if (/sus/.test(q)) fam = 'sus';
+  else if (/^(7|9|11|13|alt)/.test(q)) fam = 'dom';
+  else fam = 'maj';
+  const has7 = /7|9|11|13/.test(q);
+  let ct, ten;
+  switch (fam) {
+    case 'maj': ct=['R','3','5','6','7']; ten=['9','11']; break;
+    case 'dom': ct=['R','3','5','♭7']; ten=['9','11','13']; break;
+    case 'min':
+      if (sub==='m6') { ct=['R','♭3','5','6']; ten=['♭7','9','11']; }
+      else if (sub==='m7') { ct=['R','♭3','5','♭7']; ten=['6','9','11']; }
+      else if (sub==='mmaj7') { ct=['R','♭3','5','7']; ten=['6','9','11']; }
+      else { ct=['R','♭3','5']; ten=['6','♭7','9','11']; }
+      break;
+    case 'dim': ct=['R','♭3','♭5','♭♭7']; ten=['9','11','♭13','7']; break;
+    case 'hdim': ct=['R','♭3','♭5','♭7']; ten=['9','11','♭13']; break;
+    case 'aug': ct = has7 ? ['R','3','♯5','♭7'] : ['R','3','♯5']; ten = has7 ? ['9'] : ['9','♭7']; break;
+    case 'sus': ct=['R','4','5','♭7']; ten=['9','13']; break;
+  }
+  return {sym, rootName, root: parseNoteName(rootName).pc, fam, sub, q, bass: m[4] || null, ct, ten};
+}
+function degreeOf(midi, chord){
+  const d = LABELS[chord.fam][mod12(midi - chord.root)];
+  const cls = chord.ct.includes(d) ? 'ct' : chord.ten.includes(d) ? 'ten' : 'alt';
+  return {deg: d, cls};
+}
+function noteNameOn(midi, chord){
+  const d = LABELS[chord.fam][mod12(midi - chord.root)];
+  const [deg, semis] = DEGINFO[d];
+  return spell(chord.rootName, deg, semis);
+}
+const DEGWORD = {'R':'root','3':'3rd','♭3':'♭3rd','5':'5th','♭7':'♭7','7':'7th','6':'6th','9':'9th','4':'4th','♭5':'♭5'};
+
+// ---------- PDF -> systems, bars, chord labels, tab notes ----------
+const CHORD_RE = /^[A-G][♭♯b#]?(?:maj|min|mi|ma|m|M|dim|aug|sus|add|alt|ø|°|o|Δ|\^|\+|-|\d|♭|♯|b|#|\(|\)|,|\/[A-G][♭♯b#]?)*$/;
+const TAB_RE = /^[(<\[]?\d{1,4}[)>\]]?$/;
+
+function mulM(m, n){ // pdf matrices [a,b,c,d,e,f]: returns m*n (apply m then n)
+  return [m[0]*n[0]+m[1]*n[2], m[0]*n[1]+m[1]*n[3], m[2]*n[0]+m[3]*n[2], m[2]*n[1]+m[3]*n[3],
+          m[4]*n[0]+m[5]*n[2]+n[4], m[4]*n[1]+m[5]*n[3]+n[5]];
+}
+const applyM = (m, x, y) => [m[0]*x + m[2]*y + m[4], m[1]*x + m[3]*y + m[5]];
+
+async function readPage(pdfjsLib, page){
+  const OPS = pdfjsLib.OPS;
+  const [vx0, vy0, vx1, vy1] = page.view;
+  const W = vx1 - vx0, H = vy1 - vy0;
+  const ol = await page.getOperatorList();
+  // --- vector boxes (staff lines, bar lines) ---
+  const boxes = [];
+  let ctm = [1,0,0,1,0,0], lw = 1; const stack = [];
+  for (let i = 0; i < ol.fnArray.length; i++){
+    const fn = ol.fnArray[i], a = ol.argsArray[i];
+    if (fn === OPS.save) stack.push([ctm, lw]);
+    else if (fn === OPS.restore) { const s = stack.pop(); if (s) [ctm, lw] = s; }
+    else if (fn === OPS.transform) ctm = mulM(a, ctm);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push([ctm, lw]); if (a && a[0]) ctm = mulM(Array.from(a[0]), ctm); }
+    else if (fn === OPS.paintFormXObjectEnd) { const s = stack.pop(); if (s) [ctm, lw] = s; }
+    else if (fn === OPS.setLineWidth) lw = a[0];
+    else if (fn === OPS.constructPath) {
+      const mm = a[2] || a[1]?.[1]; if (!mm || mm.length < 4) continue;
+      const op = a[0];
+      const pts = [applyM(ctm, mm[0], mm[1]), applyM(ctm, mm[2], mm[3]), applyM(ctm, mm[0], mm[3]), applyM(ctm, mm[2], mm[1])];
+      let x0 = Math.min(...pts.map(p=>p[0])), x1 = Math.max(...pts.map(p=>p[0]));
+      let y0 = Math.min(...pts.map(p=>p[1])), y1 = Math.max(...pts.map(p=>p[1]));
+      if (op === OPS.stroke || op === OPS.closeStroke) {
+        const s = Math.hypot(ctm[0], ctm[1]) || 1, h = Math.max(lw*s, 0.5)/2;
+        x0 -= h; x1 += h; y0 -= h; y1 += h;
+      } else if (op === OPS.endPath) continue;
+      boxes.push({x0: x0 - vx0, x1: x1 - vx0, top: vy1 - y1, bottom: vy1 - y0});
+    }
+  }
+  // --- text ---
+  const tc = await page.getTextContent();
+  const items = [];
+  for (const it of tc.items){
+    if (!it.str || !it.str.trim()) continue;
+    let font = '';
+    try { font = (page.commonObjs.get(it.fontName).name || '').split('+').pop(); } catch(e) { font = tc.styles[it.fontName]?.fontFamily || ''; }
+    const t = it.transform, size = Math.hypot(t[2], t[3]) || Math.abs(t[3]);
+    const lead = it.str.length - it.str.trimStart().length, trail = it.str.length - it.str.trimEnd().length;
+    const cw = it.width / it.str.length;
+    const base = vy1 - t[5];
+    items.push({text: it.str.trim(), font, size, x0: t[4] - vx0 + lead*cw, x1: t[4] - vx0 + it.width - trail*cw,
+      base, top: base - size*0.75, bottom: base + size*0.22, cy: base - size*0.36});
+  }
+  return {W, H, boxes, items};
+}
+
+function groupLines(ys, gap){
+  const g = [];
+  for (const y of ys){ if (g.length && y - g[g.length-1][g[g.length-1].length-1] < gap) g[g.length-1].push(y); else g.push([y]); }
+  return g;
+}
+const mode = arr => { const c = {}; let best = null, bc = 0; for (const v of arr){ c[v] = (c[v]||0)+1; if (c[v] > bc){ bc = c[v]; best = v; } } return best; };
+
+function analysePageGeometry(pg){
+  const {W, boxes, items} = pg;
+  const hl = boxes.filter(b => b.x1 - b.x0 > W*0.5 && b.bottom - b.top < 2);
+  const ys = [...new Set(hl.map(b => Math.round(b.top*10)/10))].sort((a,b)=>a-b);
+  // merge near-identical y (double drawn lines)
+  const yu = []; for (const y of ys) if (!yu.length || y - yu[yu.length-1] > 1.2) yu.push(y);
+  const groups = groupLines(yu, 11);
+  const tabs = groups.filter(g => g.length === 6), staves = groups.filter(g => g.length === 5);
+  const vl = boxes.filter(b => b.bottom - b.top > 20 && b.x1 - b.x0 < 4);
+  return {hl, tabs, staves, vl};
+}
+
+async function extractPdf(pdfjsLib, doc, onProgress){
+  const systems = [], notes = [], pages = [];
+  let title = '', titleSize = 0, sysCount = 0;
+  for (let p = 1; p <= doc.numPages; p++){
+    const page = await doc.getPage(p);
+    const pg = await readPage(pdfjsLib, page);
+    pages.push({W: pg.W, H: pg.H});
+    onProgress && onProgress(p, doc.numPages);
+    const {hl, tabs, staves, vl} = analysePageGeometry(pg);
+    const bravura = it => /bravura|petaluma|leland|maestro|sonata|opus|emmentaler|gonville/i.test(it.font) || /[-]/.test(it.text);
+    const txt = pg.items.filter(it => !bravura(it));
+    if (p === 1){
+      for (const it of txt) if (it.size > titleSize && it.top < pg.H*0.25 && !TAB_RE.test(it.text)) { titleSize = it.size; title = it.text; }
+    }
+    // chord-label candidates (merged tokens)
+    const cand = txt.filter(it => it.size > 8).sort((a,b) => (Math.round(a.base) - Math.round(b.base)) || (a.x0 - b.x0));
+    const merged = [];
+    for (const it of cand){
+      const last = merged[merged.length-1];
+      if (last && Math.abs(last.base - it.base) < 1 && it.x0 - last.x1 < 3 && it.x0 - last.x1 > -2 && !/^[A-G]/.test(it.text) && Math.abs(last.size - it.size) < 0.6){
+        last.text += it.text; last.x1 = it.x1;
+      } else merged.push({...it});
+    }
+    let chordLabels = merged.filter(m => CHORD_RE.test(m.text.replace(/\s+/g,'')));
+    if (chordLabels.length){
+      const sz = mode(chordLabels.map(c => Math.round(c.size*2)/2));
+      chordLabels = chordLabels.filter(c => Math.abs(c.size - sz) < 0.8);
+    }
+    tabs.forEach((tg, si) => {
+      const tt = tg[0], tb = tg[5];
+      const prevBot = si > 0 ? tabs[si-1][5] : 0;
+      const st = staves.filter(s => s[0] < tt && s[0] > prevBot).pop() || null;
+      const regionTop = st ? st[0] : tt;
+      const lines = hl.filter(b => Math.abs(b.top - tt) < 1.5);
+      const left = Math.min(...lines.map(b => b.x0)), right = Math.max(...lines.map(b => b.x1));
+      // bar lines crossing the tab
+      const raw = [...new Set(vl.filter(b => b.top < tt + 5 && b.bottom > tt + 40 && b.top > (st ? st[0] : tt) - 30).map(b => Math.round(b.x0*10)/10))].sort((a,b)=>a-b);
+      let bars = []; for (const b of raw){ if (bars.length && b - bars[bars.length-1] < 7) bars[bars.length-1] = b; else bars.push(b); }
+      bars = bars.filter(b => b >= left + 4);
+      if (!bars.length || bars[0] > left + 25) bars.unshift(left);
+      if (bars[bars.length-1] < right - 12) bars.push(right);
+      const labels = chordLabels.filter(l => l.base > prevBot + 4 && l.top < regionTop).map(l => ({text: l.text.replace(/\s+/g,''), x0: l.x0, x1: l.x1, top: l.top, bottom: l.bottom}))
+        .sort((a,b) => a.x0 - b.x0);
+      const nums = txt.filter(it => /^\d+$/.test(it.text) && it.x0 < left + 30 && it.base > prevBot + 2 && it.top < regionTop + 2 && !chordLabels.includes(it))
+        .sort((a,b) => b.base - a.base);
+      const sys = {page: p, idx: si, id: sysCount++, left, right, prevBot, tabLines: tg, tabTop: tt, tabBot: tb, staffTop: st ? st[0] : null,
+        staffBot: st ? st[4] : null, bars, labels, num: nums.length ? parseInt(nums[0].text) : null,
+        labelTop: labels.length ? Math.min(...labels.map(l => l.top)) : (st ? st[0] - 20 : tt - 20)};
+      systems.push(sys);
+      // tab numbers
+      const tabItems = txt.filter(it => it.cy > tt - 6 && it.cy < tb + 6 && it.x0 >= left - 2 && it.x1 <= right + 2);
+      const sizes = tabItems.filter(it => TAB_RE.test(it.text)).map(it => Math.round(it.size*2)/2);
+      const tabSize = mode(sizes) || 11;
+      for (const it of tabItems){
+        const parts = it.text.split(/\s+/); let pos = 0;
+        for (const part of parts){
+          const start = it.text.indexOf(part, pos); pos = start + part.length;
+          if (!TAB_RE.test(part)) continue;
+          const cw = (it.x1 - it.x0) / it.text.length;
+          const px0 = it.x0 + start*cw, px1 = px0 + part.length*cw;
+          const s = tg.reduce((best, y, k) => Math.abs(y - it.cy) < Math.abs(tg[best] - it.cy) ? k : best, 0) + 1;
+          const grace = it.size < tabSize*0.88;
+          const core = part.replace(/[()<>\[\]]/g, '');
+          let toks = [[part, px0, px1]];
+          if (core.length > 2 || +core > 24){
+            let a = null, b = null;
+            for (let k = 1; k < core.length; k++){ const A = core.slice(0,k), B = core.slice(k); if (+A <= 24 && +B <= 24 && B[0] !== '0'){ a = A; b = B; break; } }
+            if (a === null) continue;
+            const mid = px0 + (px1 - px0)*a.length/core.length;
+            toks = [[a, px0, mid], [b, mid, px1]];
+          }
+          for (const [t, x0, x1] of toks){
+            const fret = parseInt(t.replace(/[()<>\[\]]/g, ''));
+            notes.push({page: p, sys: sys.id, x: (x0+x1)/2, x0, x1, top: it.top, bottom: it.bottom, string: s, fret, text: t,
+              grace, ghost: part.startsWith('(') || part.startsWith('['), harm: part.startsWith('<'), midi: OPEN[s] + fret});
+          }
+        }
+      }
+    });
+  }
+  // measure numbers: trust printed numbers, otherwise continue counting
+  let next = 1;
+  for (const s of systems){
+    const count = s.bars.length - 1;
+    if (s.num == null || (s.num !== next && Math.abs(s.num - next) > 2 && s.id > 0)) s.num = s.num ?? next;
+    s.measures = [];
+    for (let k = 0; k < count; k++) s.measures.push({n: s.num + k, x0: s.bars[k], x1: s.bars[k+1]});
+    next = s.num + count;
+  }
+  return {title, pages, systems, notes};
+}
+
+// ---------- key, chords per note, degrees ----------
+function detectKey(chordSyms){
+  const ch = chordSyms.map(parseChord).filter(Boolean);
+  if (!ch.length) return {root: 0, minor: false, name: 'C'};
+  let last = ch[ch.length-1];
+  if (last.fam === 'dom' || last.fam === 'aug') last = {root: mod12(last.root + 5), fam: 'maj', rootName: null};
+  // vote among first chord and last chord with diatonic fit
+  const fit = (root, minor) => {
+    const scale = minor ? [0,2,3,5,7,8,10,11] : [0,2,4,5,7,9,11];
+    return ch.reduce((s,c) => s + (scale.includes(mod12(c.root - root)) ? 1 : 0), 0);
+  };
+  const cands = [];
+  for (const c of [last, ch[0]]) {
+    const minor = c.fam === 'min';
+    cands.push({root: c.root, minor, score: fit(c.root, minor) + (c === last ? 2 : 0)});
+  }
+  cands.sort((a,b) => b.score - a.score);
+  const k = cands[0];
+  setKeyPref(k.root, k.minor);
+  const nm = pcName(k.root);
+  return {root: k.root, minor: k.minor, name: nm + (k.minor ? 'm' : '')};
+}
+// plain minor chords: m7-type when diatonic ii/iii/vi of a major key, otherwise m6 (gypsy convention)
+function chordFor(sym, key){
+  const c = parseChord(sym); if (!c) return null;
+  if (c.fam === 'min' && c.sub === 'm'){
+    const iv = mod12(c.root - key.root);
+    const m7like = !key.minor && [2,4,9].includes(iv);
+    if (m7like){ c.ct = ['R','♭3','5','♭7']; c.ten = ['6','9','11']; c.as = 'm7'; }
+    else { c.ct = ['R','♭3','5','6']; c.ten = ['♭7','9','11']; c.as = 'm6'; }
+  }
+  return c;
+}
+
+function buildModel(raw){
+  const sysById = Object.fromEntries(raw.systems.map(s => [s.id, s]));
+  const allLabels = raw.systems.flatMap(s => s.labels.map(l => l.text));
+  const key = detectKey(allLabels);
+  const chordCache = {};
+  const C = sym => chordCache[sym] ?? (chordCache[sym] = chordFor(sym, key));
+  // measures
+  const measures = [];
+  for (const s of raw.systems){
+    s.measures.forEach((m, k) => {
+      const labs = s.labels.filter(l => l.x0 + 3 >= m.x0 && l.x0 + 3 < m.x1 && C(l.text));
+      measures.push({n: m.n, sys: s.id, k, x0: m.x0, x1: m.x1, labels: labs, chords: [], notes: []});
+    });
+  }
+  const notes = raw.notes.slice().sort((a,b) => (a.sys - b.sys) || (a.x - b.x));
+  let last = allLabels.find(t => C(t)) || 'C';
+  const mIndex = {}; measures.forEach((m,i) => mIndex[m.sys + ':' + m.k] = i);
+  for (const n of notes){
+    const s = sysById[n.sys];
+    let k = s.measures.findIndex(m => n.x >= m.x0 && n.x < m.x1);
+    if (k < 0) k = n.x < s.measures[0].x0 ? 0 : s.measures.length - 1;
+    const M = measures[mIndex[n.sys + ':' + k]];
+    n.mi = mIndex[n.sys + ':' + k]; n.m = M.n;
+    if (M.labels.length){
+      const cand = M.labels.filter(l => l.x0 - 8 <= n.x);
+      last = (cand.length ? cand[cand.length-1] : M.labels[0]).text;
+    }
+    n.chord = last; const c = C(last);
+    const d = degreeOf(n.midi, c); n.deg = d.deg; n.cls = d.cls;
+    n.name = noteNameOn(n.midi, c);
+    M.notes.push(n);
+  }
+  // chords per measure with beat positions (for the chart)
+  let carry = measures.length && measures[0].labels.length ? measures[0].labels[0].text : last;
+  carry = allLabels.find(t => C(t)) || carry;
+  for (const M of measures){
+    if (!M.labels.length){ M.chords = [{sym: carry, beat: 0, carried: true}]; continue; }
+    const xs = M.notes.map(n => n.x0).concat(M.labels.map(l => l.x0));
+    const start = Math.min(...xs) - 4, span = Math.max(M.x1 - start, 10);
+    const out = [];
+    M.labels.forEach((l, i) => {
+      let b = i === 0 ? 0 : Math.round(4*(l.x0 - start)/span);
+      b = Math.max(0, Math.min(3, b));
+      if (out.length && b <= out[out.length-1].beat) b = out[out.length-1].beat + 1;
+      if (b <= 3) out.push({sym: l.text, beat: b});
+    });
+    if (out.length === 2 && out[1].beat === 1) out[1].beat = 2;   // two chords: usually 2+2 beats
+    if (out.length === 2 && out[1].beat === 3 && (M.labels[1].x0 - start)/span < 0.7) out[1].beat = 2;
+    M.chords = out; carry = out[out.length-1].sym;
+  }
+  return {key, measures, notes, chordOf: C};
+}
+
+// ---------- rule-based hints ----------
+const SHAPES = {maj:[0,4,7], min:[0,3,7], dim:[0,3,6], aug:[0,4,8], dom7:[0,4,7,10], maj7:[0,4,7,11],
+  m7:[0,3,7,10], m6:[0,3,7,9], six:[0,4,7,9], dim7:[0,3,6,9], m7b5:[0,3,6,10]};
+const SHAPE_SUF = {maj:'', min:'m', dim:'°', aug:'+', dom7:'7', maj7:'maj7', m7:'m7', m6:'m6', six:'6', dim7:'°7', m7b5:'m7♭5'};
+const SHAPE_PREF = {maj:0, min:0, dim:2, aug:1, m6:1, six:2, dom7:1, maj7:2, m7:2, dim7:0, m7b5:3};
+const fam2 = c => c.fam === 'min' ? 'min' : c.fam;
+const ROOT_DEG = {maj:{6:[4,6]}, any:{0:[1,0],1:[2,1],2:[2,2],3:[3,3],4:[3,4],5:[4,5],6:[5,6],7:[5,7],8:[6,8],9:[6,9],10:[7,10],11:[7,11]}};
+function shapeRootName(chord, iv){
+  const [d, s] = (chord.fam === 'maj' && ROOT_DEG.maj[iv]) || ROOT_DEG.any[iv];
+  return spell(chord.rootName, d, s);
+}
+// named superimpositions: key = fam|interval|shape  (dim7 uses interval mod 3)
+const NAMED = {
+  'dom|d1|dim7': '°7 from the 3rd = 7♭9 sound (Django\'s go-to over dominants)',
+  'dom|d0|dim7': '°7 on the root: half-whole diminished colour',
+  'dom|d2|dim7': '°7 a whole step up: tense, resolve it',
+  'dom|7|min': 'minor triad from the 5th = 9th sound',
+  'dom|7|m6': 'm6 from the 5th = 9th chord sound',
+  'dom|7|m7': 'm7 from the 5th (ii over V) = 9sus colour',
+  'dom|7|dim': 'dim triad from the 5th = 7♭9 colour',
+  'dom|10|maj': 'major triad on the ♭7 = 9sus sound',
+  'dom|5|min': 'minor iv over V = ♭13 pull (borrowed from minor)',
+  'dom|5|m6': 'minor iv6 over V = 9♭13 sound',
+  'dom|0|aug': 'augmented triad = 7♯5 tension, resolve it up',
+  'dom|4|aug': 'augmented triad = 7♯5 tension, resolve it up',
+  'dom|8|aug': 'augmented triad = 7♯5 tension, resolve it up',
+  'dom|6|maj': 'tritone-sub triad = ♭5 ♭7 ♭9',
+  'dom|6|dom7': 'tritone substitution',
+  'dom|4|m7b5': 'm7♭5 from the 3rd = rootless 9th chord',
+  'dom|4|dim': 'dim triad from the 3rd = rootless 7th',
+  'dom|2|min': 'minor triad on the 9th = 9 11 13 upper structure',
+  'dom|9|maj': 'major triad on the 13th = 13♭9 sound',
+  'dom|3|maj': '♭III triad = ♯9 blues colour',
+  'dom|8|maj': '♭VI triad = altered (♭13 ♯9)',
+  'dom|0|min': 'minor triad on the root = ♯9 blues colour',
+  'maj|4|min': 'minor triad from the 3rd = maj7 sound',
+  'maj|4|m7': 'm7 from the 3rd = maj9 sound',
+  'maj|9|min': 'relative-minor triad = 6th sound (the Django major)',
+  'maj|9|m7': 'm7 from the 6th = 6 chord',
+  'maj|7|maj': 'V triad over I = maj9 sound',
+  'maj|2|min': 'ii triad over I = 6/9 sus colour',
+  'maj|2|m7': 'ii7 over I = 6/9 sus colour',
+  'maj|11|min': 'minor triad from the 7th = lydian colour',
+  'maj|2|maj': 'II major triad = lydian 6/9♯11',
+  'maj|11|dim': 'vii° triad = maj7 9 11 upper structure',
+  'maj|d2|dim7': '°7 from the 7th = V7♭9 sound over the tonic, a classic gypsy colour',
+  'maj|d0|dim7': 'common-tone °7 = gypsy passing colour',
+  'maj|d1|dim7': '°7 from the 3rd = turns it into 7♭9, leaning to the IV',
+  'maj|0|aug': 'augmented = ♯5 passing colour', 'maj|4|aug': 'augmented = ♯5 passing colour', 'maj|8|aug': 'augmented = ♯5 passing colour',
+  'maj|5|min': 'minor iv over I = borrowed minor colour',
+  'maj|5|m6': 'minor iv6 over I = borrowed minor colour',
+  'maj|5|maj': 'IV triad over I = sus/plagal sound',
+  'maj|7|dom7': 'V7 over I = anticipates the dominant',
+  'min|3|maj': 'relative major triad = m7 sound',
+  'min|3|maj7': '♭III maj7 = m9 sound',
+  'min|7|min': 'minor v triad = m9 sound',
+  'min|10|maj': '♭VII triad = m11 sound',
+  'min|9|m7b5': 'm7♭5 from the 6th = m6 sound',
+  'min|9|dim': 'dim triad from the 6th = m6 colour',
+  'min|8|maj': '♭VI triad = aeolian (♭6) colour',
+  'min|5|maj': 'IV major triad = dorian m6 colour',
+  'min|7|maj': 'V major triad = harmonic-minor colour',
+  'min|7|dom7': 'V7 over i = harmonic-minor colour',
+  'min|2|min': 'minor triad on the 9th = dorian colour',
+  'min|d2|dim7': '°7 from the 7th = harmonic-minor leading tone',
+  'min|d0|dim7': '°7 on the root = diminished colour',
+  'min|d1|dim7': '°7 from the 3rd = 7♭9 sound, pulls toward the iv',
+  'min|11|dim': 'dim triad from the 7th = harmonic-minor pull',
+  'dim|d0|dim7': 'same °7 shape, moved by minor 3rds',
+  'dim|d1|dim7': '°7 a half step away = leads into the next chord',
+  'dim|d2|dim7': '°7 a half step away = leads into the next chord',
+  'hdim|3|min': 'minor triad from the ♭3 = rootless m7♭5',
+};
+const DEVICE_NAMES = {
+  arp: 'Plain chord arpeggios', turn: 'Neighbour-note turns', sup: 'Superimposed triads / arpeggios', dim: 'Diminished shapes', enc: 'Enclosures',
+  chrom: 'Chromatic runs and approaches', s93: '♯9 → 3 slides', half: 'Half-step resolutions', guide: 'Guide-tone moves at chord changes',
+  scale: 'Scale runs', stop: 'Double stops / chord stabs', rep: 'Repeated-note figures', harm: 'Harmonics',
+};
+const degs = (c, pcs) => pcs.map(p => LABELS[c.fam][mod12(p - c.root)]);
+const dl = arr => arr.join(' ');
+
+const DIM_ROOT = {dom:{0:0,1:4,2:2}, maj:{0:0,1:4,2:11}, min:{0:0,1:4,2:11}, dim:{0:0,1:1,2:2}};
+function bestShape(pcs, chord){
+  // pcs: distinct pitch classes (3 or 4). Find shapes containing them all.
+  const out = [];
+  for (let r = 0; r < 12; r++) for (const [q, iv] of Object.entries(SHAPES)){
+    if (iv.length < pcs.length || iv.length > Math.max(3, pcs.length)) continue;
+    const set = iv.map(i => mod12(r + i));
+    if (!pcs.every(p => set.includes(p))) continue;
+    const off = mod12(r - chord.root);
+    if (q === 'dim7'){ const want = (DIM_ROOT[fam2(chord)] || DIM_ROOT.dim)[off % 3]; if (want !== undefined && off !== want) continue; }
+    const isRoot = off === 0 ? 0 : 1;
+    const nkey = `${fam2(chord)}|${q === 'dim7' ? 'd' + (off % 3) : off}|${q}`;
+    out.push({root: r, q, off, isRoot, named: NAMED[nkey] ? 0 : 1, nkey, score: [isRoot, NAMED[nkey] ? 0 : 1, SHAPE_PREF[q]]});
+  }
+  out.sort((a,b) => a.score[0]-b.score[0] || a.score[1]-b.score[1] || a.score[2]-b.score[2]);
+  return out[0] || null;
+}
+
+function analyseHints(model){
+  const {notes, measures, chordOf} = model;
+  const groups = [];
+  for (const n of notes){
+    const g = groups[groups.length-1];
+    if (g && !n.grace && !g.grace && g.sys === n.sys && Math.abs(g.x - n.x) < 3) { g.all.push(n); if (n.midi > g.top.midi) g.top = n; }
+    else groups.push({sys: n.sys, x: n.x, grace: n.grace, all: [n], top: n});
+  }
+  const line = groups.map(g => { const t = g.top; t.grp = g.all; return t; });
+  line.forEach((n, k) => n.li = k);
+  const main = line.filter(n => !n.grace);
+  const H = measures.map(() => []);
+  const dev = {}, devBars = {};
+  const used = new Set();                         // notes explained by a device
+  const add1 = (mi, prio, kind, text) => { if (mi == null || H[mi].some(h => h.text === text)) return false; H[mi].push({prio, kind, text}); return true; };
+  const count = (k, bars) => { dev[k] = (dev[k] || 0) + 1; (devBars[k] = devBars[k] || []).push(...bars.map(mi => measures[mi].n)); };
+  const add = (mi, prio, kind, text, sub) => { if (add1(mi, prio, kind, text)) count(sub || kind, [mi]); };
+  const addW = (w, prio, kind, text, sub) => {          // a figure spanning bars: show it in each bar it really occupies
+    const c = {}; w.forEach(n => c[n.mi] = (c[n.mi] || 0) + 1);
+    let bars = Object.keys(c).map(Number).filter(mi => c[mi] >= 2); if (!bars.length) bars = [w[0].mi];
+    bars.sort((a,b) => a-b);
+    bars.forEach((mi, j) => add1(mi, prio, kind, j ? text + ' (continued)' : text));
+    count(sub || kind, bars); w.forEach(n => used.add(n));
+  };
+  const nm = n => n.name, dw = d => DEGWORD[d] || d;
+  // chromatic runs first (3+ notes moving by half steps)
+  const inChrom = new Set();
+  for (let k = 0; k < line.length - 2; k++){
+    const dir = Math.sign(line[k+1].midi - line[k].midi);
+    if (!dir || Math.abs(line[k+1].midi - line[k].midi) !== 1) continue;
+    let e = k + 1; while (e + 1 < line.length && line[e+1].midi - line[e].midi === dir) e++;
+    if (e - k >= 2){
+      const w = line.slice(k, e + 1), t = line[e], ch = chordOf(t.chord);
+      const isS93 = e - k === 2 && w[1].deg === '♯9' && t.deg === '3';
+      if (!isS93){
+        const desc = t.cls === 'ct' ? `into the ${dw(t.deg)} of ${ch.sym}` : `${nm(line[k])}→${nm(t)}`;
+        addW(w, e - k >= 3 ? 2 : 3, 'chrom', `Chromatic ${e - k >= 3 ? 'run' : 'approach'} ${dir > 0 ? 'up' : 'down'} ${desc}`);
+        w.forEach(n => inChrom.add(n));
+      }
+      k = e - 1;
+    }
+  }
+  // arpeggio / superimposed shapes inside one-chord stretches
+  let i = 0;
+  while (i < main.length){
+    const c0 = main[i].chord; let segEnd = i;
+    while (segEnd < main.length && main[segEnd].chord === c0) segEnd++;
+    const chord = chordOf(c0);
+    let a = i;
+    while (a < segEnd - 2){
+      let found = null;
+      for (let b = Math.min(segEnd, a + 10); b >= a + 3; b--){
+        const w = main.slice(a, b);
+        const pcs = [...new Set(w.map(n => mod12(n.midi)))];
+        if (pcs.length < 3 || pcs.length > 4) continue;
+        const ints = w.slice(1).map((n, k) => Math.abs(n.midi - w[k].midi));
+        if (ints.some(d => d > 12)) continue;
+        const leaps = ints.filter(d => d >= 3).length, steps = ints.filter(d => d === 1 || d === 2).length;
+        if (leaps < Math.ceil(ints.length * 0.6) || steps > 1) continue;
+        const sh = bestShape(pcs, chord); if (!sh) continue;
+        found = {b, w, sh}; break;
+      }
+      if (!found){ a++; continue; }
+      const {w, sh} = found;
+      const shapeName = shapeRootName(chord, sh.off) + SHAPE_SUF[sh.q];
+      const shapePcs = SHAPES[sh.q].map(x => mod12(sh.root + x));
+      const dd = degs(chord, shapePcs), dg = dl(dd);
+      const txt = NAMED[sh.nkey];
+      if (sh.off === 0 && sh.q !== 'dim7'){
+        const extra = dd.filter(d => !chord.ct.includes(d) && !(chord.fam === 'maj' && d === '6'));
+        if (!extra.length) addW(w, 4, 'arp', `${chord.sym} arpeggio (${dg})`);
+        else if (extra.some(d => !chord.ten.includes(d) && !(chord.fam === 'dom' && d === '♭13' && sh.q === 'aug'))) { a++; continue; }
+        else addW(w, 3, 'sup', `${shapeName} arpeggio over ${chord.sym} → ${dg} (adds the ${extra.join(', ')})`, 'sup:' + `${({aug:'augmented', six:'6th', m6:'m6', maj7:'maj7', dom7:'7th', m7:'m7', min:'minor', maj:'major'})[sh.q] || sh.q} arpeggio on the root`);
+      } else if (sh.q === 'dim7' || sh.q === 'dim'){
+        addW(w, 1, 'dim', `${shapeName} over ${chord.sym} → ${dg}` + (txt ? ` — ${txt}` : ''), 'dim:' + (txt || (sh.q === 'dim7' ? 'Other °7 shapes' : 'Diminished triads')));
+      } else {
+        const tri = ['maj','min','aug'].includes(sh.q) ? 'triad ' : '';
+        addW(w, txt ? 1 : 2, 'sup', `${shapeName} ${tri}over ${chord.sym} → ${dg}` + (txt ? ` — ${txt}` : ''), 'sup:' + (txt || 'other superimposed shapes'));
+      }
+      a = found.b - 1;
+    }
+    i = segEnd;
+  }
+  // note-to-note devices
+  for (let k = 0; k < line.length; k++){
+    const n = line[k], p = line[k-1], q = line[k-2];
+    const ch = chordOf(n.chord);
+    if (p && p.deg === '♯9' && n.deg === '3' && n.midi - p.midi === 1 && p.chord === n.chord){
+      add(n.mi, 2, 's93', `♯9 → 3 slide (${nm(p)}→${nm(n)}): the bluesy half step`); used.add(p); used.add(n);
+    } else if (p && q && n.cls === 'ct' && !n.grace && !(inChrom.has(p) && inChrom.has(q))){
+      const d1 = p.midi - n.midi, d2 = q.midi - n.midi;
+      if (d1 * d2 < 0 && Math.abs(d1) <= 2 && Math.abs(d2) <= 2 && (Math.abs(d1) === 1 || Math.abs(d2) === 1)){
+        add(n.mi, 2, 'enc', `Enclosure of the ${dw(n.deg)} (${nm(q)}–${nm(p)} → ${nm(n)})`); used.add(p); used.add(q);
+      } else if (p.cls === 'alt' && Math.abs(p.midi - n.midi) === 1 && p.chord === n.chord && !inChrom.has(p)){
+        add(n.mi, 3, 'half', `${p.deg} → ${n.deg} resolves by half step (${nm(p)}→${nm(n)})`); used.add(p);
+      }
+    }
+    if (p && p.grace && !n.grace && p.string === n.string && Math.abs(p.fret - n.fret) <= 2 && p.fret !== n.fret && !(p.deg === '♯9' && n.deg === '3')){
+      add(n.mi, 4, 'chrom', `Grace-note slide into the ${dw(n.deg)} (${nm(p)}→${nm(n)})`, 'grace'); used.add(p);
+    }
+    if (p && !n.grace && p.chord !== n.chord){
+      const pc = chordOf(p.chord), d = n.midi - p.midi;
+      const guide = ['3','♭3','♭7','7','6'];
+      if (guide.includes(p.deg) && guide.includes(n.deg) && Math.abs(d) <= 2)
+        add(n.mi, 3, 'guide', `Guide tones: ${p.deg} of ${pc.sym} → ${n.deg} of ${ch.sym} (${d === 0 ? 'common tone' : (Math.abs(d) === 1 ? 'half step' : 'whole step') + (d < 0 ? ' down' : ' up')})`);
+      else if (Math.abs(d) === 1 && n.cls === 'ct' && !inChrom.has(n)){
+        add(n.mi, 3, 'half', `Half-step lead into ${ch.sym}: ${nm(p)} → ${nm(n)} (the ${dw(n.deg)})`); used.add(p);
+      } else if (n.cls === 'ct' && ['3','♭3'].includes(n.deg))
+        add(n.mi, 5, 'guide', `Lands on the 3rd of ${ch.sym}`, 'land3');
+    }
+    if (n.grp && n.grp.length > 1){
+      const dd = n.grp.slice().sort((a,b) => a.midi - b.midi).map(x => x.deg);
+      add(n.mi, 3, 'stop', `${n.grp.length > 2 ? 'Chord stab' : 'Double stop'}: ${dd.join(' + ')} of ${ch.sym}`);
+    }
+    if (n.harm) add(n.mi, 6, 'harm', `Harmonic at fret ${n.fret} (${nm(n)} = ${n.deg})`);
+  }
+  // scale runs: 6+ notes moving by steps
+  for (let k = 0; k < main.length - 5; k++){
+    let e = k; while (e + 1 < main.length && [1,2].includes(Math.abs(main[e+1].midi - main[e].midi)) && main[e+1].chord === main[k].chord) e++;
+    if (e - k >= 5){
+      const w = main.slice(k, e + 1), ch = chordOf(main[k].chord), ds = new Set(w.map(n => n.deg));
+      const upN = w.slice(1).filter((n, j) => n.midi > w[j].midi).length, one = Math.max(upN, w.length - 1 - upN);
+      if (one < 0.75*(w.length - 1) || Math.abs(w[w.length-1].midi - w[0].midi) < 5) { continue; }
+      const has = d => ds.has(d); let name = 'scale run';
+      if (ch.fam === 'dom') name = (has('♭9') && has('♭13')) ? 'harmonic-minor (♭9 ♭13) run' : (has('♭9') && has('♯9')) ? 'altered / diminished run' : has('7') ? 'mixolydian run with the chromatic 7' : 'mixolydian run';
+      else if (ch.fam === 'maj') name = has('♯11') ? 'lydian run' : (has('♭7') || has('♯9')) ? 'major run with blue notes' : 'major-scale run';
+      else if (ch.fam === 'min') name = has('7') && has('♭6') ? 'harmonic-minor run' : has('6') && has('7') ? 'melodic-minor run' : has('6') ? 'dorian run' : has('♭6') ? 'aeolian run' : 'minor run';
+      else if (ch.fam === 'dim') name = 'diminished-scale run';
+      const ups = w.slice(1).filter((n, j) => n.midi > w[j].midi).length, dir = ups > (w.length - 1)/2 ? 'up' : 'down';
+      addW(w, 4, 'scale', `${name[0].toUpperCase() + name.slice(1)} ${dir} over ${ch.sym} (${w[0].deg} → ${w[w.length-1].deg})`, 'scale:' + name);
+      k = e;
+    }
+  }
+  for (let k = 0; k < main.length - 3; k++){
+    let e = k; while (e + 1 < main.length && main[e+1].midi === main[k].midi) e++;
+    if (e - k >= 3){ add(main[k].mi, 5, 'rep', `Repeated ${main[k].name} (the ${dw(main[k].deg)}): rhythmic pulse`); k = e; }
+  }
+  // neighbour-note turns: a b a c (a) with b and c on opposite sides of a
+  for (let k = 0; k < main.length - 3; k++){
+    const [a, b, c, d] = main.slice(k, k + 4);
+    if (a.midi === c.midi && Math.abs(b.midi - a.midi) <= 2 && Math.abs(d.midi - a.midi) <= 2 && (b.midi - a.midi)*(d.midi - a.midi) < 0 && a.chord === d.chord){
+      addW([a,b,c,d], 3, 'turn', `Turn around the ${dw(a.deg)} (${nm(a)}–${nm(b)}–${nm(c)}–${nm(d)}): upper and lower neighbours`); k += 3;
+    }
+  }
+  // notes played in pairs
+  measures.forEach((M, mi) => {
+    const m = M.notes.filter(n => !n.grace); if (m.length < 6) return;
+    let pairs = 0; for (let k = 0; k + 1 < m.length; k += 2) if (m[k].midi === m[k+1].midi) pairs++;
+    if (pairs >= 3 && pairs >= Math.floor(m.length/2) - 1) add(mi, 3, 'rep', 'Every note played twice: repeated-note phrasing (very Django)', 'pairs');
+  });
+  const ALT_WORD = {
+    dom: {'♭9':'the 7♭9 colour', '♯9':'the bluesy 7♯9 colour', '♭13':'the altered ♭13 colour', '♯11':'lydian-dominant colour', '7':'a chromatic passing tone (major 7 on a dominant)'},
+    maj: {'♯11':'lydian colour', '♯5':'augmented colour', '♭7':'turns the chord into a dominant', '♯9':'a blue note', '♭9':'♭9 tension'},
+    min: {'3':'major 3rd: implies a dominant/major sound', '♭6':'aeolian ♭6', '7':'harmonic-minor 7th', '♭5':'blue note', '♭9':'phrygian ♭9'},
+  };
+  // outside notes that nothing above explains
+  const nextChordAfter = n => { for (let k = n.li + 1; k < line.length; k++) if (line[k].chord !== n.chord) return line[k].chord; return null; };
+  measures.forEach((M, mi) => {
+    const alts = M.notes.filter(n => n.cls === 'alt' && !n.grace && !used.has(n) && !inChrom.has(n));
+    const shown = new Set(), antic = {};
+    for (const n of alts){
+      // does the rest of the line up to the chord change already belong to the next chord?
+      const nx = nextChordAfter(n), ncx = nx && chordOf(nx);
+      let k = n.li, fits = !!ncx;
+      for (; fits && k < line.length && line[k].chord === n.chord; k++) if (!line[k].grace && degreeOf(line[k].midi, ncx).cls === 'alt') fits = false;
+      if (nx && fits && k - n.li <= 6){ (antic[nx] = antic[nx] || []).push(n); used.add(n); continue; }
+      if (shown.has(n.deg + n.chord)) continue; shown.add(n.deg + n.chord);
+      const p = line[n.li - 1], q = line[n.li + 1];
+      if ((q && Math.abs(q.midi - n.midi) <= 2 && q.cls !== 'alt') || (p && Math.abs(p.midi - n.midi) <= 2 && q && Math.abs(q.midi - n.midi) <= 2)) {
+        add(mi, 5, 'half', `${n.deg} (${n.name}) over ${n.chord} is a passing/neighbour note`, 'passing'); continue;
+      }
+      const ch = chordOf(n.chord), word = (ALT_WORD[fam2(ch)] || {})[n.deg];
+      add(mi, 4, 'alt', `${n.deg} (${n.name}) over ${n.chord}: ${word || 'outside colour'}`);
+    }
+    for (const [nx, ns] of Object.entries(antic)){
+      const nc = chordOf(nx), names = [...new Set(ns.map(n => n.name))];
+      const dd = [...new Set(ns.map(n => degreeOf(n.midi, nc).deg))];
+      add(mi, 2, 'antic', `${names.join(', ')} already belong${names.length > 1 ? '' : 's'} to ${nx} (${dd.join(' ')} there): the line anticipates the change`);
+    }
+  });
+  // bars with nothing to say yet: describe the material
+  measures.forEach((M, mi) => {
+    if (H[mi].length || !M.notes.length) return;
+    const m = M.notes.filter(n => !n.grace); if (!m.length) return;
+    const allCt = m.every(n => n.cls === 'ct'), tens = [...new Set(m.filter(n => n.cls === 'ten').map(n => n.deg))];
+    add1(mi, 6, 'info', allCt ? `Chord tones only: ${[...new Set(m.map(n => n.deg))].join(' ')}` : `Chord tones with the ${tens.join(', ')}` + (m.some(n => n.cls === 'alt') ? ' and an outside note' : ''));
+  });
+  H.forEach(h => h.sort((a,b) => a.prio - b.prio));
+  return {hints: H.map(h => h.slice(0, 3)), allHints: H, devices: dev, deviceBars: devBars};
+}
+
+function summarise(model, hx){
+  const main = model.notes.filter(n => !n.grace);
+  const pct = c => Math.round(100 * main.filter(n => n.cls === c).length / Math.max(1, main.length));
+  const byFam = {};
+  for (const n of main){ const c = model.chordOf(n.chord); const f = c.fam === 'min' ? 'minor' : c.fam === 'dom' ? 'dominant' : c.fam === 'maj' ? 'major' : c.fam === 'dim' ? 'diminished' : c.fam;
+    (byFam[f] = byFam[f] || {})[n.deg] = (byFam[f][n.deg] || 0) + 1; }
+  const famTop = Object.entries(byFam).map(([f, m]) => {
+    const tot = Object.values(m).reduce((a,b)=>a+b, 0);
+    return {fam: f, total: tot, top: Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0, 5).map(([d, c]) => ({d, pct: Math.round(100*c/tot)}))};
+  }).sort((a,b) => b.total - a.total);
+  const frets = main.map(n => n.fret).filter(f => f > 0).sort((a,b)=>a-b);
+  const q = p => frets[Math.floor(p*(frets.length-1))] ?? 0;
+  const lo = main.reduce((a,b) => b.midi < a.midi ? b : a, main[0]), hi = main.reduce((a,b) => b.midi > a.midi ? b : a, main[0]);
+  // devices
+  const devs = Object.entries(hx.devices).map(([k, c]) => {
+    const [kind, sub] = k.split(':');
+    return {key: k, kind, label: sub ? (s => /^[a-z]{3,}/.test(s) ? s[0].toUpperCase() + s.slice(1) : s)(sub.split(/ = | → /)[0]) : DEVICE_NAMES[kind] || ({grace:'Grace-note slides', land3:'Landing on the 3rd at chord changes', alt:'Outside notes', antic:'Anticipating the next chord', passing:'Passing / neighbour notes', pairs:'Repeated-note pairs', turn:'Neighbour-note turns'})[kind] || kind, count: c, bars: [...new Set(hx.deviceBars[k])]};
+  }).filter(d => !['alt','land3','harm','passing','info'].includes(d.kind)).sort((a,b) => b.count - a.count);
+  // practice ideas
+  const chordsUsed = [...new Set(model.measures.flatMap(m => m.chords.map(c => c.sym)))].map(model.chordOf).filter(Boolean);
+  const doms = chordsUsed.filter(c => c.fam === 'dom'), majs = chordsUsed.filter(c => c.fam === 'maj'), mins = chordsUsed.filter(c => c.fam === 'min');
+  const ideas = [];
+  const has = k => devs.some(d => d.key.startsWith(k));
+  if (doms.length) ideas.push(`°7 from the 3rd over each dominant: ${doms.map(c => `${c.sym} → ${spell(c.rootName,3,4)}°7`).join(', ')}.`);
+  if (doms.length) ideas.push(`Minor triad (or m6) from the 5th over each dominant: ${doms.map(c => `${c.sym} → ${spell(c.rootName,5,7)}m`).join(', ')}.`);
+  if (majs.length) ideas.push(`For the major chords, think 6th sound — play the relative-minor triad: ${majs.map(c => `${c.sym} → ${spell(c.rootName,6,9)}m`).join(', ')}.`);
+  if (mins.length) ideas.push(`Over the minor chords, use the m6 arpeggio or the relative major triad: ${mins.map(c => `${c.sym} → ${spell(c.rootName,3,3)}`).join(', ')}.`);
+  if (has('enc')) ideas.push('Pick the 3rd of each chord and enclose it (one note above, one half step below) on the first beat of the chord.');
+  if (has('chrom')) ideas.push('Connect two chord tones with a chromatic run so the target lands on the next chord change.');
+  if (has('guide')) ideas.push('Play only the 3rds and 7ths through the form (guide-tone line), then decorate them.');
+  if (has('s93')) ideas.push('Add the ♯9 → 3 slide on major and dominant chords for the bluesy Django touch.');
+  return {ct: pct('ct'), ten: pct('ten'), alt: pct('alt'), count: main.length, grace: model.notes.length - main.length,
+    famTop, fretLo: q(0.1), fretHi: q(0.9), lo: lo && lo.name, hi: hi && hi.name, devs, ideas};
+}
+
+// ---------- form detection + iReal Pro ----------
+function chordKey(sym, C){ const c = C(sym); return c ? c.root + c.fam + (c.sub || '') + (/7|9|13/.test(c.q) ? '7' : '') : sym; }
+function barSig(m, C){ return m.chords.map(c => chordKey(c.sym, C) + '@' + c.beat).join(' '); }
+
+function buildForm(model){
+  const C = model.chordOf, M = model.measures;
+  const n = M.length;
+  const sig = M.map(m => barSig(m, C));
+  // pickup: first bar has no written chord and is followed by one that has
+  let pick = (M.length > 1 && !M[0].labels.length && M[1].labels.length) ? 1 : 0;
+  // trailing bars without notes
+  let tail = 0; while (tail < n - 1 && !M[n - 1 - tail].notes.length) tail++;
+  const LS = [12, 16, 24, 32, 36, 40, 48, 64, 8];
+  let best = null;
+  for (const L of LS) for (const o of [pick, pick ? 0 : 1, 2]) {
+    let tot = 0, ok = 0;
+    for (let i = o; i + L < n; i++){ tot++; if (sig[i] === sig[i + L]) ok++; }
+    if (tot < Math.min(L, 8)) continue;
+    const score = ok / tot - (o !== pick ? 0.03 : 0) - L/2000;
+    if (!best || score > best.score + 0.04 || (Math.abs(score - best.score) <= 0.04 && L < best.L && best.L % L === 0)) best = {L, o, score};
+  }
+  let L, o, choruses;
+  if (best && best.score > 0.7){ L = best.L; o = best.o; choruses = Math.floor((n - o) / L); }
+  else { o = pick; L = n - o - tail; choruses = 1; }
+  // majority vote per position
+  const bars = [];
+  for (let i = 0; i < L; i++){
+    const votes = {};
+    for (let k = 0; k < Math.max(1, choruses); k++){ const j = o + i + k*L; if (j < n) { (votes[sig[j]] = votes[sig[j]] || {c: 0, j}).c++; } }
+    const win = Object.values(votes).sort((a,b) => b.c - a.c || a.j - b.j)[0];
+    bars.push({chords: M[win.j].chords.map(c => ({sym: c.sym, beat: c.beat})), sig: sig[win.j]});
+  }
+  // phrases
+  let plen = L % 8 === 0 && L >= 16 ? 8 : L === 12 ? 12 : L % 4 === 0 && L > 8 ? 4 : L;
+  if (L === 36) plen = 12;
+  const phrases = [];
+  for (let i = 0; i < L; i += plen) phrases.push(bars.slice(i, i + plen));
+  const letters = [], protos = [];
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x.sig === b[i].sig);
+  const diffEnd = (a, b) => { if (a.length !== b.length) return -1; let k = 0; while (k < a.length && a[a.length-1-k].sig !== b[b.length-1-k].sig) k++;
+    return a.slice(0, a.length - k).every((x, i) => x.sig === b[i].sig) && k > 0 && k <= Math.max(2, a.length/4) ? k : -1; };
+  for (const p of phrases){
+    let L2 = null;
+    for (let j = 0; j < protos.length; j++) if (same(protos[j].bars, p) || diffEnd(protos[j].bars, p) > 0) { L2 = protos[j].letter; break; }
+    if (!L2){ L2 = String.fromCharCode(65 + protos.length); protos.push({letter: L2, bars: p}); }
+    letters.push(L2);
+  }
+  // sections, folding A A' into one repeat with endings
+  const sections = [];
+  for (let j = 0; j < phrases.length; j++){
+    const p = phrases[j], nx = phrases[j+1];
+    if (nx && letters[j] === letters[j+1] && j === letters.indexOf(letters[j])){
+      if (same(p, nx)){ sections.push({letter: letters[j], bars: p, repeat: true}); j++; continue; }
+      const k = diffEnd(p, nx);
+      if (k > 0){ sections.push({letter: letters[j], bars: p.slice(0, p.length - k), end1: p.slice(p.length - k), end2: nx.slice(nx.length - k)}); j++; continue; }
+    }
+    sections.push({letter: letters[j], bars: p});
+  }
+  const name = L === 12 && phrases.length === 1 ? '12-bar blues' : letters.join('') + ` (${L} bars)`;
+  return {L, offset: o, pickup: o, choruses, tail, letters, name, sections, measureCount: n};
+}
+
+const IREAL_Q = [
+  [/^(maj7|Δ7|Δ|M7|ma7|maj)$/, '^7'], [/^(maj9|Δ9)$/, '^9'], [/^(m|min|mi|-)$/, '-'], [/^(m6|min6|-6)$/, '-6'], [/^(m7|min7|mi7|-7)$/, '-7'],
+  [/^(m9|-9)$/, '-9'], [/^(m7♭5|m7b5|ø|ø7|-7b5)$/, 'h7'], [/^(dim|dim7|°|°7|o|o7)$/, 'o7'], [/^(aug|\+)$/, '+'], [/^(7♯5|7#5|7\+|\+7|aug7)$/, '7#5'],
+  [/^(6\/9|69)$/, '69'], [/^(sus|sus4)$/, 'sus'], [/^(7sus|7sus4)$/, '7sus'], [/^(m\(maj7\)|mmaj7|mM7|m\^7)$/, '-^7'], [/^7alt$|^alt$/, '7alt'],
+];
+function irealChord(sym){
+  const m = sym.match(/^([A-G])([♭♯b#]?)(.*?)(?:\/([A-G][♭♯b#]?))?$/); if (!m) return sym;
+  const acc = s => s.replace(/♭/g, 'b').replace(/♯/g, '#');
+  let q = m[3], out = null;
+  for (const [re, v] of IREAL_Q) if (re.test(q)) { out = v; break; }
+  if (out === null) out = acc(q).replace(/^maj/, '^').replace(/^mi?n?(?=\d)/, '-');
+  return m[1] + acc(m[2]) + out + (m[4] ? '/' + acc(m[4]) : '');
+}
+function barCells(b){
+  const cells = [' ', ' ', ' ', ' '];
+  b.chords.forEach(c => cells[Math.min(3, c.beat)] = irealChord(c.sym));
+  if (cells[0] === ' ' && !b.chords.length) cells[0] = 'x';
+  return cells;
+}
+// returns the progression string; rows of 16 cells (4 bars)
+function irealProgression(form){
+  let s = '', col = 0, first = true;
+  const put = (bar, pre) => { const cells = barCells(bar); s += (pre || '') + cells.join(''); col = (col + 4) % 16; };
+  form.sections.forEach((sec, si) => {
+    const last = si === form.sections.length - 1;
+    const open = (sec.repeat || sec.end1) ? '{' : '[';
+    const head = '*' + sec.letter + open + (first ? 'T44' : '');
+    first = false;
+    if (col) { s += ' '.repeat(16 - col); col = 0; }
+    sec.bars.forEach((b, i) => put(b, i === 0 ? head : '|'));
+    if (sec.end1){
+      const startCol = col;
+      sec.end1.forEach((b, i) => put(b, i === 0 ? (sec.bars.length ? '|N1' : head + 'N1') : '|'));
+      s += '}';
+      s += ' '.repeat(((16 - col) % 16) + startCol); col = startCol;
+      sec.end2.forEach((b, i) => put(b, i === 0 ? 'N2' : '|'));
+      s += last ? 'Z' : ']';
+    } else {
+      s += sec.repeat ? '}' : last ? 'Z' : ']';
+    }
+  });
+  return s;
+}
+function irealKey(key){ return key.name.replace('♭', 'b').replace('♯', '#').replace(/m$/, '-'); }
+function irealUrl(meta, form){
+  const prog = irealProgression(form);
+  const f = v => encodeURIComponent(String(v || '').replace(/=/g, '-'));
+  return 'irealbook://' + [f(meta.title), f(meta.composer || 'Unknown'), f(meta.style || 'Gypsy Jazz'), f(meta.key), 'n', encodeURIComponent(prog)].join('=');
+}
+
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FRAMED = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const COL = {ct: '#1f4e9c', ten: '#2e8b3a', alt: '#c62828'};
+const SIZES = [0.72, 0.92, 1.2];
+const STYLES = ['Gypsy Jazz', 'Medium Swing', 'Up Tempo Swing', 'Ballad', 'Bossa Nova', 'Jazz Waltz'];
+const KEYS = ['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+
+let S = null;                       // the open solo
+let opt = {not: true, hints: true, z: 1};
+try { Object.assign(opt, JSON.parse(localStorage.getItem('sa-opt') || '{}')); } catch (e) {}
+const saveOpt = () => { try { localStorage.setItem('sa-opt', JSON.stringify(opt)); } catch (e) {} };
+
+// ---------- storage (IndexedDB, best effort) ----------
+const mem = new Map();
+const DB = {
+  db: null, ok: true,
+  open(){ if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => { try { const r = indexedDB.open('solo-analyzer', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('solos', {keyPath: 'id'});
+      r.onsuccess = () => { this.db = r.result; res(r.result); }; r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); },
+  async run(mode, fn){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('solos', mode); const q = fn(t.objectStore('solos')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); },
+  async all(){ try { return await this.run('readonly', s => s.getAll()); } catch (e) { this.ok = false; return [...mem.values()]; } },
+  async put(r){ mem.set(r.id, r); try { await this.run('readwrite', s => s.put(r)); } catch (e) { this.ok = false; } },
+  async del(id){ mem.delete(id); try { await this.run('readwrite', s => s.delete(id)); } catch (e) {} },
+};
+
+// ---------- busy / messages ----------
+function busy(t, v){ const b = $('busy'); if (t == null) { b.hidden = true; return; } b.hidden = false; $('busyT').textContent = t; $('busyP').value = v ?? 0; }
+function showError(text){ $('msg').innerHTML = `<div class="err" role="alert">${esc(text)}</div>`; }
+function clearMsg(){ $('msg').innerHTML = ''; }
+
+// ---------- library ----------
+async function renderLib(){
+  const items = (await DB.all()).sort((a, b) => b.added - a.added);
+  $('libEmpty').hidden = items.length > 0;
+  $('libNote').textContent = DB.ok ? '' : 'This browser is not letting the page keep files, so this list lasts until you close the page.';
+  $('lib').innerHTML = items.map(r => `<li class="item" data-id="${esc(r.id)}">
+    <button class="open" data-act="open"><b>${esc(r.meta?.title || r.title)}</b><small>${esc([r.keyName && 'Key of ' + r.keyName, r.formName, r.bars && r.bars + ' bars', new Date(r.added).toLocaleDateString()].filter(Boolean).join(' · '))}</small></button>
+    <button class="btn" data-act="del" aria-label="Delete ${esc(r.meta?.title || r.title)}">Delete</button></li>`).join('');
+}
+$('lib').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const id = b.closest('.item').dataset.id;
+  if (b.dataset.act === 'open') { const r = (await DB.all()).find(x => x.id === id); if (r) openRecord(r); }
+  if (b.dataset.act === 'del') {
+    if (b.dataset.sure) { await DB.del(id); renderLib(); }
+    else { b.dataset.sure = '1'; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 3000); }
+  }
+});
+
+// ---------- pdf.js ----------
+let lib = null;
+async function pdfjs(){ if (!lib) lib = await LOAD_PDFJS(); return lib; }
+
+async function analyse(bytes){
+  const L = await pdfjs();
+  busy('Opening the PDF…', 0.02);
+  const doc = await L.getDocument({data: bytes.slice(0), isEvalSupported: false, verbosity: 0}).promise;
+  const raw = await extractPdf(L, doc, (p, n) => busy(`Reading page ${p} of ${n}…`, p / n));
+  if (!raw.systems.length || !raw.notes.length) throw new Error('No tab found in this PDF. The analyzer needs a transcription with a TAB staff (Soundslice: Print / PDF with tab shown).');
+  if (!raw.systems.some(s => s.labels.length)) throw new Error('Tab found, but no chord symbols above it — degrees need the chords. Turn chord symbols on in Soundslice before exporting.');
+  busy('Analysing…', 1);
+  const model = buildModel(raw);
+  const form = buildForm(model);
+  const hx = analyseHints(model);
+  for (let i = 0; i < form.offset && i < hx.hints.length; i++) {
+    const first = model.measures[form.offset]?.chords[0]?.sym || '';
+    hx.hints[i].unshift({prio: 0, kind: 'pk', text: `Pickup — read against ${first}, the first chord`});
+  }
+  const sum = summarise(model, hx);
+  return {doc, raw, model, form, hx, sum};
+}
+
+const cleanTitle = t => (t || '').replace(/[“”"]/g, '').replace(/\s+/g, ' ').trim();
+const clone = o => JSON.parse(JSON.stringify(o));
+
+async function openFile(file){
+  if (!file) return;
+  if (!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)) { showError('That file is not a PDF.'); return; }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  await openRecord({id: 's' + Date.now().toString(36), file: file.name, bytes, added: Date.now()}, true);
+}
+
+async function openRecord(rec, isNew){
+  clearMsg();
+  try {
+    const A = await analyse(rec.bytes instanceof Uint8Array ? rec.bytes : new Uint8Array(rec.bytes));
+    rec.title = rec.title || cleanTitle(A.raw.title) || (rec.file || 'Solo').replace(/\.pdf$/i, '');
+    rec.keyName = A.model.key.name; rec.formName = A.form.name; rec.bars = A.model.measures.length;
+    rec.meta = rec.meta || {title: rec.title, composer: '', style: 'Gypsy Jazz', key: A.model.key.name};
+    S = {rec, ...A, chart: rec.chart ? clone(rec.chart) : clone(A.form)};
+    await DB.put(rec);
+    busy(null);
+    showWork();
+  } catch (e) {
+    busy(null);
+    console.error(e);
+    showError(e && e.message ? e.message : 'Could not read this PDF.');
+    if (!S) showHome();
+  }
+}
+
+// ---------- views ----------
+function showHome(){ $('home').hidden = false; $('work').hidden = true; $('docTitle').textContent = ''; renderLib(); window.scrollTo(0, 0); }
+function showWork(){
+  $('home').hidden = true; $('work').hidden = false;
+  const {rec, model, form, sum} = S;
+  $('docTitle').textContent = rec.meta.title;
+  $('wTitle').textContent = rec.meta.title;
+  const facts = [`Key of ${model.key.name}`, form.name, form.choruses > 1 ? `${form.choruses} choruses` : '', form.offset ? `${form.offset}-bar pickup` : '', `${model.measures.length} bars`, `${sum.count} notes`];
+  $('wFacts').innerHTML = facts.filter(Boolean).map(f => `<span class="chip">${esc(f)}</span>`).join('');
+  selectTab('pSolo');
+  window.scrollTo(0, 0);
+  requestAnimationFrame(() => { buildRows(); renderSummary(); renderChartPanel(); });
+}
+function selectTab(id){
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === id));
+  ['pSolo', 'pSum', 'pChart'].forEach(p => $(p).hidden = p !== id);
+  if (id === 'pSolo' && S && !$('rows').children.length) buildRows();
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) selectTab(b.dataset.p); });
+
+// ---------- solo rows ----------
+let gen = 0, queue = Promise.resolve(), io = null, lastW = 0;
+const urls = [];
+function measureIndexMap(){ const m = {}; S.model.measures.forEach((M, i) => m[M.sys + ':' + M.k] = i); return m; }
+
+function cropV(sys){
+  if (opt.not){
+    const ref = sys.staffTop ?? sys.tabTop;
+    let top = Math.min(sys.labelTop - 6, ref - 24);
+    top = Math.max(top, sys.prevBot + 14, ref - 95);
+    return {top, bot: sys.tabBot + 7, strip: 0};
+  }
+  return {top: sys.tabTop - 9, bot: sys.tabBot + 7, strip: 20};
+}
+
+function buildRows(){
+  const el = $('rows'); if (!S || el.closest('[hidden]')) return;
+  gen++; io && io.disconnect(); urls.splice(0).forEach(u => URL.revokeObjectURL(u));
+  el.innerHTML = '';
+  const W = el.clientWidth || 360; lastW = W;
+  const maxPt = W / SIZES[opt.z];
+  const mi = measureIndexMap();
+  const chunks = [];
+  for (const sys of S.raw.systems){
+    const ms = sys.measures, n = ms.length;
+    const width = (i, j) => Math.min(ms[j].x1 + 5, sys.right + 8) - (i === 0 ? sys.left - 6 : ms[i].x0 - 5);
+    // fewest rows that fit, then the most even split (smallest widest row)
+    let k = 1; for (; k < n; k++){ let cnt = 1, i0 = 0; for (let j = 1; j < n; j++) if (width(i0, j) > maxPt){ cnt++; i0 = j; } if (cnt <= k) break; }
+    let best = null;
+    const rec = (i, left, parts) => {
+      if (left === 1){ const p = parts.concat([[i, n - 1]]); const w = Math.max(...p.map(([a, b]) => width(a, b))); if (!best || w < best.w) best = {w, p}; return; }
+      for (let j = i; j <= n - left; j++) rec(j + 1, left - 1, parts.concat([[i, j]]));
+    };
+    if (n <= 8) rec(0, Math.min(k, n), []); else best = {p: [[0, n - 1]]};
+    for (const [i, j] of best.p) chunks.push({sys, i, j, x0: i === 0 ? sys.left - 6 : ms[i].x0 - 5, x1: Math.min(ms[j].x1 + 5, sys.right + 8)});
+  }
+  const sc = Math.min(SIZES[opt.z] * (W > 700 ? 1.6 : 1), W / Math.max(...chunks.map(c => c.x1 - c.x0)));
+  const frag = document.createDocumentFragment();
+  for (const c of chunks){
+    const {top, bot, strip} = cropV(c.sys);
+    const notes = S.model.notes.filter(n => n.sys === c.sys.id && n.x >= c.x0 && n.x < c.x1);
+    const stack = {}; let maxSt = 1;
+    for (const n of notes.slice().sort((a, b) => b.midi - a.midi)) { const k = Math.round(n.x / 3); stack[k] = (stack[k] || 0) + 1; n._st = stack[k] - 1; maxSt = Math.max(maxSt, stack[k]); }
+    c.notes = notes; c.top = top; c.bot = bot; c.strip = strip; c.degH = 17 + 10 * (maxSt - 1);
+    const H = strip + (bot - top) + c.degH;
+    const row = document.createElement('div'); row.className = 'row';
+    const mids = []; for (let k = c.i; k <= c.j; k++) mids.push(mi[c.sys.id + ':' + k]);
+    row.dataset.bars = mids.map(m => S.model.measures[m].n).join(',');
+    const img = document.createElement('img'); img.alt = 'Bars ' + row.dataset.bars.replace(/,/g, ', ') + ' with scale degrees';
+    img.style.aspectRatio = `${c.x1 - c.x0} / ${H}`; img.style.width = Math.min(W, (c.x1 - c.x0) * sc) + 'px'; img.style.maxWidth = '100%'; img.style.display = 'block'; img.style.background = '#fff';
+    row.appendChild(img); c.img = img; c.H = H;
+    if (opt.hints){
+      const items = mids.map(m => {
+        const M = S.model.measures[m], hs = S.hx.hints[m] || [];
+        if (!hs.length) return '';
+        const ch = [...new Set(M.chords.map(x => x.sym))].join(' / ');
+        return `<div><span class="bn">${M.n} · ${esc(ch)}</span><ul>${hs.map(h => `<li class="${h.kind === 'pk' ? 'pk' : ''}">${esc(h.text)}</li>`).join('')}</ul></div>`;
+      }).join('');
+      if (items) { const h = document.createElement('div'); h.className = 'hints'; h.innerHTML = items; row.appendChild(h); }
+    }
+    row._c = c; frag.appendChild(row);
+  }
+  el.appendChild(frag);
+  const g = gen;
+  io = new IntersectionObserver(ents => { for (const e of ents) if (e.isIntersecting) { io.unobserve(e.target); const c = e.target._c; queue = queue.then(() => g === gen && drawRow(c, g)).catch(err => console.error(err)); } }, {rootMargin: '900px 0px'});
+  el.querySelectorAll('.row').forEach(r => io.observe(r));
+}
+
+async function drawRow(c, g){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const cssW = c.img.clientWidth || $('rows').clientWidth || 360;
+  const s = cssW / (c.x1 - c.x0) * dpr;
+  const W = Math.round((c.x1 - c.x0) * s), H = Math.round(c.H * s);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  const page = await S.doc.getPage(c.sys.page);
+  if (g !== gen) return;
+  const off = document.createElement('canvas'); off.width = W; off.height = Math.round((c.bot - c.top) * s);
+  const octx = off.getContext('2d'); octx.fillStyle = '#fff'; octx.fillRect(0, 0, off.width, off.height);
+  await page.render({canvasContext: octx, viewport: page.getViewport({scale: s, offsetX: -c.x0 * s, offsetY: -c.top * s}), background: '#ffffff'}).promise;
+  if (g !== gen) return;
+  ctx.drawImage(off, 0, Math.round(c.strip * s));
+  off.width = off.height = 0;
+  const X = x => (x - c.x0) * s;
+  // chord symbols (when notation is hidden they were cropped away)
+  if (c.strip){
+    ctx.fillStyle = '#16181d'; ctx.font = `italic 700 ${13 * s}px system-ui, sans-serif`; ctx.textBaseline = 'alphabetic';
+    for (const l of c.sys.labels) if (l.x0 >= c.x0 - 2 && l.x0 < c.x1) ctx.fillText(l.text, X(l.x0), 17.5 * s);
+  }
+  // bar number at the start of a chunk that doesn't start the system (or when notation is hidden)
+  const firstM = c.sys.measures[c.i];
+  if (c.i > 0 || c.strip){
+    ctx.fillStyle = '#7a7d84'; ctx.font = `italic 600 ${8.5 * s}px system-ui, sans-serif`;
+    const y = c.strip ? 7.5 : ((c.sys.staffTop ?? c.sys.tabTop) - c.top - 3);
+    ctx.fillText(String(firstM.n), X(firstM.x0) + 2 * s, y * s);
+  }
+  // degrees
+  const yBase = (c.strip + (c.bot - c.top) + 12) * s;
+  ctx.textAlign = 'center';
+  for (const n of c.notes){
+    const sz = n.grace ? 8.2 : 10.2;
+    ctx.font = `${n.grace ? 'italic 700' : '800'} ${sz * s}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    ctx.fillStyle = COL[n.cls];
+    ctx.fillText(n.deg, X(n.x), yBase + n._st * 10 * s);
+  }
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  cv.width = cv.height = 0;
+  if (g !== gen || !blob) return;
+  const u = URL.createObjectURL(blob); urls.push(u); c.img.src = u;
+}
+
+$('optNot').checked = opt.not; $('optHints').checked = opt.hints;
+const markZ = () => document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.z === opt.z));
+markZ();
+$('optNot').addEventListener('change', e => { opt.not = e.target.checked; saveOpt(); buildRows(); });
+$('optHints').addEventListener('change', e => { opt.hints = e.target.checked; saveOpt(); buildRows(); });
+document.querySelector('.seg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; opt.z = +b.dataset.z; saveOpt(); markZ(); buildRows(); });
+let rt = 0;
+window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (S && Math.abs($('rows').clientWidth - lastW) > 40) buildRows(); }, 250); });
+
+function jumpToBar(n){
+  selectTab('pSolo');
+  requestAnimationFrame(() => {
+    const row = [...document.querySelectorAll('.row')].find(r => r.dataset.bars.split(',').includes(String(n)));
+    if (!row) return;
+    row.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start'});
+    row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
+  });
+}
+
+// ---------- summary ----------
+function renderSummary(){
+  const {sum, model, form} = S;
+  const fam = sum.famTop.map(f => `<div class="fam"><h4>Over ${esc(f.fam)} chords · ${f.total} notes</h4><div class="bars">${
+    f.top.map(t => `<div class="bar"><b>${esc(t.d)}</b><i style="width:${Math.max(3, t.pct)}%"></i><span class="v">${t.pct}%</span></div>`).join('')}</div></div>`).join('');
+  const devs = sum.devs.slice(0, 12).map(d => `<li><b>${esc(d.label)} <span class="cnt">×${d.count}</span></b><span class="blinks">${d.bars.slice(0, 14).map(b => `<button data-bar="${b}" aria-label="Go to bar ${b}">${b}</button>`).join('')}</span></li>`).join('');
+  const secs = form.sections.map(s => s.letter + (s.repeat ? ' (×2)' : s.end1 ? ' (×2, with 1st/2nd endings)' : '')).join(' · ');
+  $('sum').innerHTML = `
+  <div class="card"><h3>What the line is made of</h3>
+    <div class="big" role="img" aria-label="${sum.ct}% chord tones, ${sum.ten}% tensions, ${sum.alt}% altered">
+      <span style="width:${sum.ct}%;background:${COL.ct}">${sum.ct}%</span><span style="width:${sum.ten}%;background:${COL.ten}">${sum.ten}%</span><span style="width:${sum.alt}%;background:${COL.alt}">${sum.alt}%</span></div>
+    <div class="legend" style="margin-bottom:12px"><span><b class="l-ct">■</b> chord tones</span><span><b class="l-ten">■</b> tensions</span><span><b class="l-alt">■</b> altered / outside</span></div>
+    <dl class="kv">
+      <dt>Key</dt><dd>${esc(model.key.name)}</dd>
+      <dt>Form</dt><dd>${esc(form.name)}${form.choruses > 1 ? ` × ${form.choruses} choruses` : ''}</dd>
+      <dt>Sections</dt><dd>${esc(secs)}</dd>
+      ${form.offset ? `<dt>Pickup</dt><dd>${form.offset} bar${form.offset > 1 ? 's' : ''}</dd>` : ''}
+      <dt>Notes</dt><dd>${sum.count}${sum.grace ? ` + ${sum.grace} grace notes` : ''}</dd>
+      <dt>Range</dt><dd>${esc(sum.lo)} to ${esc(sum.hi)}, mostly frets ${sum.fretLo}–${sum.fretHi}</dd>
+    </dl></div>
+  <div class="card"><h3>Favourite degrees</h3>${fam}</div>
+  <div class="card"><h3>Devices the soloist uses</h3><ul class="devs">${devs || '<li>Nothing stood out.</li>'}</ul></div>
+  <div class="card"><h3>Practice ideas for this tune</h3><ol class="ideas">${sum.ideas.map(i => `<li>${esc(i)}</li>`).join('')}</ol></div>`;
+}
+$('sum').addEventListener('click', e => { const b = e.target.closest('button[data-bar]'); if (b) jumpToBar(b.dataset.bar); });
+
+// ---------- iReal Pro chart ----------
+function chartRows(form){
+  const rows = []; let row = null;
+  const nr = ltr => { row = {ltr, cells: []}; rows.push(row); };
+  form.sections.forEach((sec, si) => {
+    const last = si === form.sections.length - 1;
+    nr(sec.letter);
+    const items = sec.bars.map((b, i) => ({b, si, part: 'bars', i})).concat((sec.end1 || []).map((b, i) => ({b, si, part: 'end1', i})));
+    items.forEach((it, k) => { if (row.cells.length === 4) nr(''); it.cls = []; row.cells.push(it); });
+    items[0].cls.push(sec.repeat || sec.end1 ? 'rs' : 'dbl');
+    const lastIt = items[items.length - 1];
+    if (sec.repeat || sec.end1) lastIt.cls.push('re'); else if (last) lastIt.cls.push('fin');
+    if (sec.end1) items.find(it => it.part === 'end1').end = '1.';
+    if (sec.end2){
+      const col = sec.bars.length % 4;
+      nr('');
+      for (let k = 0; k < col; k++) row.cells.push({empty: true});
+      sec.end2.forEach((b, i) => { if (row.cells.length === 4) nr(''); row.cells.push({b, si, part: 'end2', i, cls: [], end: i === 0 ? '2.' : ''}); });
+      if (last) row.cells[row.cells.length - 1].cls.push('fin');
+    }
+  });
+  return rows;
+}
+function renderChart(){
+  const {rec, chart} = S;
+  const rows = chartRows(chart);
+  const keyLbl = rec.meta.key;
+  $('chart').innerHTML = `<h2>${esc(rec.meta.title)}</h2><div class="sub"><span>${esc(rec.meta.style)} · Key of ${esc(keyLbl)}</span><span>${esc(rec.meta.composer)}</span></div>` +
+    rows.map(r => `<div class="crow"><span>${r.ltr ? `<span class="ltr">${esc(r.ltr)}</span>` : ''}</span>${
+      r.cells.map(c => c.empty ? '<span class="cb empty"></span>' :
+        `<button class="cb ${c.cls.join(' ')}${c.b.chords.length > 1 ? ' two' : ''}" data-si="${c.si}" data-part="${c.part}" data-i="${c.i}" aria-label="Edit bar: ${esc(c.b.chords.map(x => x.sym).join(' '))}">${c.end ? `<span class="end">${c.end}</span>` : ''}${
+          c.b.chords.length ? c.b.chords.map(x => `<span class="ch">${esc(x.sym)}</span>`).join('') : '<span class="sl">%</span>'}</button>`).join('')
+      }${'<span></span>'.repeat(Math.max(0, 4 - r.cells.length))}</div>`).join('');
+  const url = irealUrl({title: rec.meta.title, composer: rec.meta.composer, style: rec.meta.style, key: rec.meta.key.replace('♭', 'b').replace('♯', '#').replace(/m$/, '-')}, chart);
+  $('irOpen').href = url;
+  $('irRaw').textContent = url;
+  S.url = url;
+  const f = S.form;
+  $('formNote').textContent = `Detected ${f.name}${f.choruses > 1 ? `, played ${f.choruses} times in the solo` : ''}${f.offset ? `, after a ${f.offset}-bar pickup` : ''}. Each bar shows the chords most often written there across the choruses.` + (rec.chart ? ' You have edited this chart.' : '');
+}
+function renderChartPanel(){
+  const m = S.rec.meta;
+  $('mTitle').value = m.title; $('mComp').value = m.composer;
+  $('mStyle').innerHTML = STYLES.concat(STYLES.includes(m.style) ? [] : [m.style]).map(s => `<option ${s === m.style ? 'selected' : ''}>${esc(s)}</option>`).join('');
+  const keys = KEYS.concat(KEYS.map(k => k + 'm'));
+  if (!keys.includes(m.key)) keys.unshift(m.key);
+  $('mKey').innerHTML = keys.map(k => `<option ${k === m.key ? 'selected' : ''}>${esc(k)}</option>`).join('');
+  $('irDl').hidden = FRAMED;
+  renderChart();
+}
+const persist = () => { if (S) DB.put(S.rec); };
+[['mTitle', 'title'], ['mComp', 'composer'], ['mStyle', 'style'], ['mKey', 'key']].forEach(([id, k]) =>
+  $(id).addEventListener(id.startsWith('mS') || id === 'mKey' ? 'change' : 'input', e => {
+    S.rec.meta[k] = e.target.value; if (k === 'title') { $('docTitle').textContent = $('wTitle').textContent = e.target.value; }
+    renderChart(); clearTimeout(persist.t); persist.t = setTimeout(persist, 400); }));
+
+let editing = null;
+$('chart').addEventListener('click', e => {
+  const b = e.target.closest('button.cb'); if (!b) return;
+  const sec = S.chart.sections[+b.dataset.si], bar = sec[b.dataset.part][+b.dataset.i];
+  editing = bar;
+  $('dlgT').textContent = `Section ${sec.letter}, ${b.dataset.part === 'bars' ? 'bar ' + (+b.dataset.i + 1) : (b.dataset.part === 'end1' ? '1st' : '2nd') + ' ending'}`;
+  $('dlgIn').value = bar.chords.map(c => c.sym).join(' ');
+  $('dlg').hidden = false; $('dlgIn').focus(); $('dlgIn').select();
+});
+const normSym = t => t.replace(/^([A-G])b/, '$1♭').replace(/^([A-G])#/, '$1♯').replace(/\/([A-G])b/, '/$1♭').replace(/\/([A-G])#/, '/$1♯');
+function saveDlg(){
+  const toks = $('dlgIn').value.trim().split(/[\s,|]+/).filter(Boolean).map(normSym);
+  const bad = toks.find(t => !parseChord(t));
+  if (bad) { $('dlgH').innerHTML = `<b style="color:var(--alt)">“${esc(bad)}” is not a chord I can read.</b> Try e.g. C, Dm7, G7, E♭dim7, Bm7♭5.`; return; }
+  const beats = [[0], [0, 2], [0, 2, 3], [0, 1, 2, 3]][Math.min(4, toks.length) - 1] || [];
+  editing.chords = toks.slice(0, 4).map((t, i) => ({sym: t, beat: beats[i]}));
+  editing.sig = 'edited:' + toks.join(' ');
+  S.rec.chart = clone(S.chart); persist();
+  closeDlg(); renderChart();
+}
+function closeDlg(){ $('dlg').hidden = true; editing = null; $('dlgH').innerHTML = 'Chords separated by spaces, e.g. <b>C</b> or <b>Em E♭dim7</b> (two chords = beats 1 and 3). Use b and # for flats and sharps.'; }
+$('dlgOk').addEventListener('click', saveDlg);
+$('dlgNo').addEventListener('click', closeDlg);
+$('dlgIn').addEventListener('keydown', e => { if (e.key === 'Enter') saveDlg(); if (e.key === 'Escape') closeDlg(); });
+$('irReset').addEventListener('click', () => { S.chart = clone(S.form); S.rec.chart = null; persist(); renderChart(); });
+$('irCopy').addEventListener('click', async () => {
+  const b = $('irCopy');
+  try { await navigator.clipboard.writeText(S.url); b.textContent = 'Copied'; }
+  catch (e) { const d = document.querySelector('details.cnote'); d.open = true; const r = document.createRange(); r.selectNodeContents($('irRaw')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = 'Selected — copy it'; }
+  setTimeout(() => b.textContent = 'Copy iReal link', 2200);
+});
+$('irDl').addEventListener('click', () => {
+  const t = S.rec.meta.title;
+  const html = `<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(t)} – iReal Pro</title><body style="font:18px system-ui;padding:24px"><p>Tap to import into iReal Pro:</p><p><a href="${esc(S.url)}">${esc(t)}</a></p></body>`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([html], {type: 'text/html'}));
+  a.download = t.replace(/[^\w\- ]+/g, '').trim() + ' - iReal Pro.html'; document.body.appendChild(a); a.click(); a.remove();
+});
+
+// ---------- file input, drop, share ----------
+$('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; openFile(f); });
+$('homeBtn').addEventListener('click', () => { S = null; gen++; showHome(); });
+const drop = $('drop');
+['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); if (t === 'drop' || e.target === document.documentElement) drop.classList.remove('over'); }));
+document.addEventListener('drop', e => { const f = e.dataTransfer?.files?.[0]; if (f) openFile(f); });
+
+window.SoloApp = {openFile, openBytes: (bytes, name) => openRecord({id: 's' + Date.now().toString(36), file: name || 'solo.pdf', bytes, added: Date.now()}, true), state: () => S};
+renderLib();
+
+if ('launchQueue' in window) { try { launchQueue.setConsumer(async p => { const h = p.files && p.files[0]; if (h) openFile(await h.getFile()); }); } catch (e) {} }
+if (!FRAMED && 'serviceWorker' in navigator && location.protocol === 'https:') { navigator.serviceWorker.register('sw.js').catch(() => {}); }
+if (/[?&]shared=1/.test(location.search) && window.caches) {
+  caches.open('sa-share').then(c => c.match('shared.pdf').then(async r => { if (!r) return; const b = new Uint8Array(await r.arrayBuffer()); await c.delete('shared.pdf');
+    history.replaceState(null, '', location.pathname); openRecord({id: 's' + Date.now().toString(36), file: 'shared.pdf', bytes: b, added: Date.now()}, true); })).catch(() => {});
+}
+
+}
+
+</script>
+</body>
+</html>

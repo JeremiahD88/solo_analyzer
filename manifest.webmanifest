@@ -1,0 +1,49 @@
+{
+ "name": "Solo Analyzer",
+ "short_name": "Solo Analyzer",
+ "description": "Scale degrees, hints and iReal Pro charts for gypsy jazz solo transcriptions.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#f4f3ef",
+ "theme_color": "#1f4e9c",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ],
+ "share_target": {
+  "action": "./share",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "files": [
+    {
+     "name": "pdf",
+     "accept": [
+      "application/pdf",
+      ".pdf"
+     ]
+    }
+   ]
+  }
+ },
+ "file_handlers": [
+  {
+   "action": "./",
+   "accept": {
+    "application/pdf": [
+     ".pdf"
+    ]
+   }
+  }
+ ]
+}
